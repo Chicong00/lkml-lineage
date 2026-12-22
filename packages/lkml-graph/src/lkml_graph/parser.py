@@ -78,9 +78,12 @@ class ParsedFile:
     diagnostics: tuple[Diagnostic, ...] = ()
 
 
-def parse_file(path: Path, root: Path) -> ParsedFile:
-    """Parse the file at ``path``, which must be inside the project folder ``root``."""
-    file = path.relative_to(root).as_posix()
+def parse_file(path: Path, root: Path, name: str | None = None) -> ParsedFile:
+    """Parse the file at ``path``, which must be inside the project folder ``root``.
+
+    ``name`` replaces the path relative to ``root`` in the result.
+    """
+    file = name or path.relative_to(root).as_posix()
     try:
         data = path.read_bytes()
     except OSError as error:

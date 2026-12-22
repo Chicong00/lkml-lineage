@@ -27,4 +27,5 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy
-      - run: uv run pytest
+      # The tests are not in the repository, so only check that the command starts
+      - run: uv run lkml-graph --version

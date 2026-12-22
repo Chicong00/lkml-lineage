@@ -24,10 +24,10 @@ Status: **Draft** until v0.1 ships. Schema version: `1`.
 ## 3. Node
 ```json
 {
-  "id": "view:orders.dimension:id",
+  "id": "model:sales.view:orders.dimension:id",
   "kind": "dimension",
   "name": "id",
-  "parent": "view:orders",
+  "parent": "model:sales.view:orders",
   "source_location": { "file": "views/orders.view.lkml", "start_line": 4, "end_line": 7 },
   "attrs": { "type": "number", "primary_key": true, "hidden": false },
   "origin": "defined"
@@ -37,7 +37,7 @@ Status: **Draft** until v0.1 ships. Schema version: `1`.
 |---|---|
 | `id` | See §5. Globally unique. |
 | `kind` | `model`, `explore`, `join`, `view`, `pdt`, `dimension`, `dimension_group`, `measure`, `parameter`, `filter`, `datagroup`, `table`, `dashboard` (v0.4), reserved: `column` (v2). |
-| `parent` | Containing node id or `null` (field->view, join->explore, explore->model). |
+| `parent` | Containing node id or `null` (field->view, join->explore, view->model, explore->model). |
 | `source_location` | `file`, `start_line` (1-based), `end_line` (see §4). Nodes from multiple files (refined views) carry `extra_locations: [...]` sorted, one per refinement. |
 | `attrs` | Kind-specific, small, whitelisted (type, hidden, label, primary_key, relationship, derived_table_kind, trigger...). Never raw SQL (diff noise); SQL stored as `sql_hash`. |
 | `origin` | `defined` \| `inherited` (field materialized on a child view via `extends`; `attrs.inherited_from` = parent field id) \| `generated` (e.g. `created_date` from a `dimension_group`) \| `unresolved` (placeholder for a missing target). |
@@ -53,19 +53,19 @@ Grammar: `<kind>:<name>` joined by `.` along the parent chain. Names are kept ex
 | entity | id |
 |---|---|
 | model | `model:sales` (from `sales.model.lkml`) |
-| view | `view:orders` |
-| field | `view:orders.dimension:id`, `view:orders.measure:total`, `view:orders.dimension_group:created`, `view:orders.parameter:p` |
-| generated field | `view:orders.dimension:created_date` (origin `generated`, edge `derives_from` its group) |
+| view | `model:sales.view:orders` (views are model-scoped, like explores) |
+| field | `model:sales.view:orders.dimension:id`, `model:sales.view:orders.measure:total`, `model:sales.view:orders.dimension_group:created`, `model:sales.view:orders.parameter:p` |
+| generated field | `model:sales.view:orders.dimension:created_date` (origin `generated`, edge `derives_from` its group) |
 | explore | `model:sales.explore:orders` (explores are model-scoped; same name in two models -> two nodes) |
 | join (alias in explore) | `model:sales.explore:orders.join:customers` |
 | physical table | `table:public.orders` (verbatim `sql_table_name`) |
 | datagroup | `model:sales.datagroup:daily` |
-| unresolved | `unresolved:view:foo` |
-Rules: ids never contain file paths or line numbers (moving a view between files must not change its id). A view refined in N files is **one** node.
+| unresolved | `model:sales.unresolved:view:foo` |
+Rules: ids never contain file paths or line numbers (moving a view between files must not change its id). A view refined in N files is **one** node in each model.
 
 ## 6. Edge
 ```json
-{ "source": "view:orders.measure:total", "target": "view:orders.dimension:amount",
+{ "source": "model:sales.view:orders.measure:total", "target": "model:sales.view:orders.dimension:amount",
   "kind": "references", "ordinal": 0,
   "source_location": { "file": "views/orders.view.lkml", "start_line": 10, "end_line": 10 },
   "attrs": {}, "resolved": true }
@@ -74,7 +74,7 @@ Direction convention: **edge points from dependent to dependency** (`A -> B` mea
 
 | kind | source -> target | notes |
 |---|---|---|
-| `includes` | model/view file-owner -> view or file-owner | target is a file-level node only if glob unresolved; otherwise expands to the views in it |
+| `includes` | model -> view | the model's includes reach the file that defines the view |
 | `extends` | view/explore -> parent; **also field -> parent field** for every inherited or overridden field | `ordinal` = position in `extends: [a,b]` list. Field-level edges make impact propagate: changing a parent field impacts every child copy that does not override it. `attrs.overridden: true` marks an override of the changed parameter that stops the chain (spec 04). An override that uses `${EXTENDED}` also gets a `references` edge to the parent field. |
 | `refines` | *(reserved, not emitted in v0.x)* | Refinements are recorded as `extra_locations` + `attrs.refined_by` on the refined node, not as edges. |
 | `joins` | explore -> join node; join node -> view (`from`/name) | attrs: `relationship`, `join_type`, `sql_on_hash`, `required_joins` |
@@ -93,4 +93,5 @@ Codes defined in spec 02.
 ## 8. Design notes
 - Refinements are location metadata, not edges, to keep the graph readable.
 - Every field is always a node in the JSON; the UI collapses or filters.
-- Explore ids are model-scoped because two models can define the same explore name. Selectors use `model:explore` (spec 03).
+- View and explore ids are model-scoped because Looker only requires their names to be unique [within a model](https://docs.cloud.google.com/looker/docs/reference/param-view-view), and because each model can include different refinements. A view used by two models is therefore two nodes with the same `source_location`. Selectors use `model:name`, or the name alone to match every model (spec 03).
+- A view or explore that no model includes cannot be used in Looker. It gets no node, and its file is listed as `LKML-I002`.

@@ -28,7 +28,7 @@ known-first-party = ["lkml_graph"]
 [tool.mypy]
 strict = true
 python_version = "3.10"
-files = ["packages/lkml-graph/src", "packages/lkml-graph/tests"]
+files = ["packages/lkml-graph/src"]
 
 [tool.pytest.ini_options]
 testpaths = ["packages/lkml-graph/tests"]

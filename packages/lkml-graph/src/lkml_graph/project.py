@@ -1,0 +1,279 @@
+"""Load a LookML project: find its files and work out which files each model includes.
+
+The rules, and the Looker pages they come from, are in docs/specs/02 section 2.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from lkml_graph import deps
+from lkml_graph.manifest import LOCK, MANIFEST, Dependency, Manifest, read_manifest
+from lkml_graph.model import Diagnostic, ProjectError, Severity
+from lkml_graph.parser import ListParam, Param, ParsedFile, parse_file
+
+_MODEL_ENDING = ".model.lkml"
+_DASHBOARD_ENDING = ".dashboard.lookml"
+
+
+@dataclass(frozen=True)
+class Model:
+    """A model and every file it includes, in the order Looker adds them. Its own file is last."""
+
+    name: str
+    file: str
+    files: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Project:
+    """File names are relative to the project, or ``//name/path`` for imported projects."""
+
+    models: tuple[Model, ...]
+    files: dict[str, ParsedFile]
+    diagnostics: tuple[Diagnostic, ...]
+
+
+class MissingDependenciesError(ProjectError):
+    """The project includes files from projects that are not on this computer."""
+
+    def __init__(self, dependencies: tuple[Dependency, ...]) -> None:
+        names = ", ".join(d.name for d in dependencies)
+        super().__init__(f"Imported projects are missing: {names}. Run: lkml-graph deps")
+        self.dependencies = dependencies
+
+
+def load_project(root: Path) -> Project:
+    """Load the project at ``root``. Problems in its LookML become diagnostics.
+
+    Raises ProjectError when the project as a whole cannot be loaded.
+    """
+    if not root.is_dir():
+        raise ProjectError(f"Project folder does not exist: {root}")
+    return _Loader(root).load()
+
+
+def install_dependencies(root: Path) -> list[str]:
+    """Download every imported project that is needed, and return the names of the new ones."""
+    installed: list[str] = []
+    while True:
+        try:
+            load_project(root)
+        except MissingDependenciesError as missing:
+            # A downloaded project can import others, so load again until nothing is missing
+            for dependency in missing.dependencies:
+                deps.download(dependency)
+                installed.append(dependency.name)
+        else:
+            return installed
+
+
+@dataclass(frozen=True)
+class _Source:
+    """One project folder: the scanned project (prefix ``""``) or an imported one."""
+
+    prefix: str
+    root: Path
+    paths: tuple[str, ...]
+    manifest: Manifest
+
+
+@dataclass(frozen=True)
+class _File:
+    source: _Source = field(repr=False)
+    path: str
+
+    @property
+    def name(self) -> str:
+        return self.source.prefix + self.path
+
+
+@dataclass(frozen=True)
+class _Include:
+    target: _File
+    line: int
+    is_wildcard: bool
+
+
+class _IncludeError(Exception):
+    pass
+
+
+class _Loader:
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.sources: dict[Path, _Source] = {}
+        self.parsed: dict[str, ParsedFile] = {}
+        self.includes: dict[str, list[_Include]] = {}
+        self.diagnostics: set[Diagnostic] = set()
+        self.missing: dict[str, Dependency] = {}
+
+    def load(self) -> Project:
+        source = self._add_source("", self.root)
+        files = [_File(source, path) for path in source.paths]
+        for file in files:
+            if not file.path.endswith(".lookml"):
+                self._parse(file)
+        if source.manifest.readable is False:
+            self._parse(_File(source, MANIFEST))
+
+        models: list[Model] = []
+        for file in files:
+            if file.path.endswith(_MODEL_ENDING):
+                name = file.path.rsplit("/", 1)[-1].removesuffix(_MODEL_ENDING)
+                if any(m.name == name for m in models):
+                    self._report("LKML-E003", file.name, 1, f"Model '{name}' is defined twice")
+                models.append(Model(name, file.name, self._collect(file)))
+        if self.missing:
+            raise MissingDependenciesError(tuple(self.missing.values()))
+
+        used = {name for model in models for name in model.files}
+        for file in files:
+            if file.name not in used and not file.path.endswith(".lookml"):
+                self._report("LKML-I002", file.name, 1, "No model includes this file")
+        ordered = sorted(self.diagnostics, key=lambda d: (d.file, d.line, d.code, d.message))
+        return Project(tuple(sorted(models, key=lambda m: m.name)), self.parsed, tuple(ordered))
+
+    def _collect(self, model: _File) -> tuple[str, ...]:
+        """Files of one model, depth first. Uses its own stack: include chains can be long."""
+        done: dict[str, None] = {}
+        entered = {model.name}
+        stack = [(model, iter(self._includes(model)))]
+        while stack:
+            file, includes = stack[-1]
+            include = next(includes, None)
+            if include is None:
+                stack.pop()
+                done[file.name] = None
+            elif include.target.name not in entered:
+                entered.add(include.target.name)
+                stack.append((include.target, iter(self._includes(include.target))))
+            elif include.target.name not in done and not include.is_wildcard:
+                message = f"Circular include of '{include.target.name}'"
+                self._report("LKML-W004", file.name, include.line, message)
+        return tuple(done)
+
+    def _includes(self, file: _File) -> list[_Include]:
+        if file.name not in self.includes:
+            self.includes[file.name] = list(self._read_includes(file))
+        return self.includes[file.name]
+
+    def _read_includes(self, file: _File) -> Iterator[_Include]:
+        if file.path.endswith(_DASHBOARD_ENDING):
+            return
+        for item in self._parse(file).items:
+            if item.key != "include":
+                continue
+            line = item.start_line
+            try:
+                if not isinstance(item, Param):
+                    kind = "a list" if isinstance(item, ListParam) else "a block"
+                    raise _IncludeError(f"include must be one quoted path, not {kind}")
+                targets = self._resolve(file, item.value)
+            except _IncludeError as error:
+                self._report("LKML-E002", file.name, line, str(error))
+                continue
+            for target in targets:
+                if not target.path.endswith(_MODEL_ENDING):
+                    yield _Include(target, line, "*" in item.value)
+                elif target != file:
+                    message = f"Model file '{target.name}' cannot be included, so it is ignored"
+                    self._report("LKML-W006", file.name, line, message)
+
+    def _resolve(self, file: _File, pattern: str) -> list[_File]:
+        source, path = file.source, pattern
+        if pattern.startswith("//"):
+            name, _, path = pattern[2:].partition("/")
+            imported = self._import(source, name)
+            if imported is None:
+                return []  # load() raises for missing projects
+            source = imported
+        elif pattern.startswith("/"):
+            path = pattern[1:]
+        else:
+            path = "/".join([*file.path.split("/")[:-1], pattern])
+        matcher = _compile(path, pattern)
+        found = [_File(source, p) for p in source.paths if matcher.fullmatch(p)]
+        if not found:
+            raise _IncludeError(f"include '{pattern}' does not match any file")
+        return found
+
+    def _import(self, source: _Source, name: str) -> _Source | None:
+        if not source.manifest.readable:
+            raise _IncludeError(f"Cannot import '{name}' because {MANIFEST} has an error")
+        dependency = source.manifest.dependencies.get(name)
+        if dependency is None:
+            raise _IncludeError(f"Imported project '{name}' is not listed in {MANIFEST}")
+        folder = deps.locate(dependency, self.root)
+        if folder is None:
+            self.missing[name] = dependency
+            return None
+        prefix = f"//{name}/"
+        if any(s.prefix == prefix and s.root != folder.resolve() for s in self.sources.values()):
+            # Two projects can import different things under one name
+            prefix = f"{source.prefix.rstrip('/')}{prefix}"
+        return self._add_source(prefix, folder)
+
+    def _add_source(self, prefix: str, root: Path) -> _Source:
+        root = root.resolve()
+        if root not in self.sources:
+            self.sources[root] = _Source(prefix, root, _find_files(root), read_manifest(root))
+        return self.sources[root]
+
+    def _parse(self, file: _File) -> ParsedFile:
+        if file.name not in self.parsed:
+            if file.path.endswith(".lookml"):
+                message = "The old YAML format of LookML is not supported"
+                error = Diagnostic("LKML-E001", Severity.ERROR, file.name, 1, message)
+                parsed = ParsedFile(file.name, diagnostics=(error,))
+            else:
+                parsed = parse_file(file.source.root / file.path, file.source.root, file.name)
+            self.parsed[file.name] = parsed
+            self.diagnostics.update(parsed.diagnostics)
+        return self.parsed[file.name]
+
+    def _report(self, code: str, file: str, line: int, message: str) -> None:
+        severity = {"E": Severity.ERROR, "W": Severity.WARNING, "I": Severity.INFO}[code[5]]
+        self.diagnostics.add(Diagnostic(code, severity, file, line, message))
+
+
+def _find_files(root: Path) -> tuple[str, ...]:
+    """Every LookML file except the manifest, sorted. Hidden folders such as .git are skipped."""
+
+    def stop(error: OSError) -> None:
+        raise ProjectError(f"Cannot read folder {error.filename}: {error.strerror}")
+
+    found: list[str] = []
+    for folder, subfolders, names in os.walk(root, onerror=stop):
+        subfolders[:] = [name for name in subfolders if not name.startswith(".")]
+        relative = Path(folder).relative_to(root)
+        found += [(relative / n).as_posix() for n in names if n.endswith((".lkml", ".lookml"))]
+    return tuple(sorted(path for path in found if path not in (MANIFEST, LOCK)))
+
+
+def _compile(path: str, pattern: str) -> re.Pattern[str]:
+    """Turn an include path, already relative to its project, into a regular expression."""
+    parts: list[str] = []
+    for part in path.split("/"):
+        if part == "..":
+            if not parts:
+                raise _IncludeError(f"include '{pattern}' points outside the project")
+            parts.pop()
+        elif part not in ("", "."):
+            parts.append(part)
+    if not parts:
+        raise _IncludeError(f"include '{pattern}' does not name a file")
+    regex = ""
+    for part in parts[:-1]:
+        regex += "(?:[^/]+/)*" if part == "**" else _compile_name(part, pattern) + "/"
+    return re.compile(regex + _compile_name(parts[-1], pattern) + r"(?:\.lkml|\.lookml)?")
+
+
+def _compile_name(name: str, pattern: str) -> str:
+    if "**" in name:
+        raise _IncludeError(f"include '{pattern}': '**' must be a whole folder name")
+    return "[^/]*".join(re.escape(piece) for piece in name.split("*"))

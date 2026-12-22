@@ -10,13 +10,15 @@ Every failure becomes a diagnostic; the scan continues. Parse errors are per fil
 | Code | Severity | Meaning |
 |---|---|---|
 | LKML-E001 | error | File failed to parse |
-| LKML-E002 | error | `include` matches no file |
+| LKML-E002 | error | `include` matches no file, or cannot be resolved |
 | LKML-W001 | warning | Unresolved view/field reference |
 | LKML-W002 | warning | `extends` target not found |
 | LKML-W003 | warning | Refinement of an object that doesn't exist |
 | LKML-W004 | warning | Circular `extends` / `include` |
 | LKML-E003 | error | Same view or explore name defined twice in one model (non-refinement) |
+| LKML-W006 | warning | A model file is included by another file (ignored) |
 | LKML-I001 | info | Liquid/dynamic reference could not be statically resolved |
+| LKML-I002 | info | No model includes this file, so Looker does not use it |
 
 ## 1. Pipeline order
 1. Discover files; hash each (cache key).
@@ -36,11 +38,21 @@ Every failure becomes a diagnostic; the scan continues. Parse errors are per fil
 - View names must be unique within a model, and so must explore names. A duplicate is an error in Looker, including when one copy comes from an imported project. Two different models may each have their own `orders` view.
 - **[OPEN]** The order in which wildcard matches are included is not documented. It only matters for refinements, where Looker says not to use wildcards.
 
+- When an imported file has its own includes, they are resolved in its own project before the file is passed on. We read this as: `/` and the manifest are those of the project the file lives in.
+- **[OPEN]** Including a model file in another model file. One page says it is not possible, another only calls it bad practice.
+
 **Our behavior:**
+- Files are collected depth first: a file's includes come before the file itself. Each file is collected once per model, at its first place in that order.
 - Wildcard matches are sorted so the output is always the same. A refinement that reaches a model through a wildcard gets a warning, because its order is not defined.
-- `explore -> view` edges are only created when the view is reachable from the model, else `W001`.
-- Include cycles: break at the second visit, emit `W004`.
-- Remote `manifest.lkml` projects: v0.x parses the manifest, keeps `//project/path` includes as `unresolved` leaf, never fetches.
+- An included model file is ignored and reported as `W006`, except when a wildcard in a model matches that model itself.
+- Files that include each other are reported as `W004` when both includes name the file directly. Wildcards often match back by accident, so those are not reported.
+- `**` must be a whole folder name (`/views/**/*.view`). Anything else is `E002`, because its meaning is not documented.
+
+**Imported projects** are downloaded by `lkml-graph deps` (spec 03), never during a scan:
+- The version of a `remote_dependency` is the commit in `manifest_lock.lkml`, or `ref` when that is a full commit SHA. With neither, or when the two files disagree, the command stops: we never pick a version.
+- Only `https://`, `ssh://` and `user@host:path` addresses are accepted, as in Looker. Git's other transports can run commands, and the address comes from the repository being scanned.
+- A `local_dependency` has no address. The user gives its folder with `--local NAME=PATH`.
+- Files are named `//shared/views/orders.view.lkml` in locations and diagnostics.
 
 ## 3. `extends` and refinements
 `extends` has priority in v0.1: its semantics are verified first and get the most fixtures. Refinements ship in v0.1 in basic form.

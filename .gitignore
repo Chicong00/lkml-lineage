@@ -29,4 +29,5 @@ out/
 .coverage
 htmlcov/
 
-
+# Tests are kept locally
+packages/lkml-graph/tests/

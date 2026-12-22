@@ -21,3 +21,7 @@ class Diagnostic:
     file: str
     line: int
     message: str
+
+
+class ProjectError(Exception):
+    """The project cannot be loaded at all. The CLI exits with code 3 (docs/specs/03)."""

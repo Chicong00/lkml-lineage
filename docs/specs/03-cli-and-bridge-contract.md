@@ -1,6 +1,6 @@
 # 03: CLI and Bridge Contract
 
-Status: **Draft.** Binary name: `lkml-graph`. All commands accept `--project <dir>` (default: nearest ancestor containing `manifest.lkml` or `*.model.lkml`, else cwd).
+Status: **Draft.** Binary name: `lkml-graph`. All commands accept `--project <dir>` (default: nearest ancestor containing `manifest.lkml`, else the git repository, else cwd).
 
 ## 1. Global flags and exit codes
 | Flag | Meaning |
@@ -22,6 +22,8 @@ Status: **Draft.** Binary name: `lkml-graph`. All commands accept `--project <di
 
 ## 2. Commands
 **`lkml-graph scan [--out graph.json] [--stats]`** — build the canonical graph (spec 01). Without `--out`, prints a summary table; `--out -` writes JSON to stdout. Uses the incremental cache.
+
+**`lkml-graph deps [--local NAME=PATH]`**: download the projects that `manifest.lkml` imports, at the exact commit recorded in `manifest_lock.lkml`, into the user-level cache (spec 02 §2). `--local` records the folder of a `local_dependency`, which has no address in the manifest. This is the only command that uses the network. Any command that needs a missing project stops with exit code 3 and says to run `deps`.
 
 **`lkml-graph select <selector...> [--format json|text|mermaid] [--kinds ...] [--edges references,extends,...] [--no-conditional]`** — print nodes/edges matching the selector (§3). Default text output is a list of node ids.
 
@@ -47,7 +49,8 @@ ref        := ident ("." ident)*         # see below
 Examples:
 | Selector | Meaning |
 |---|---|
-| `view:orders` | the view |
+| `view:orders` | view `orders` in every model that has one |
+| `view:sales:orders` | view `orders` in model `sales` (model-qualified) |
 | `+view:orders` | view + all upstream (what orders depends on) |
 | `view:dim_customer+` | view + all downstream |
 | `2+measure:orders.total_revenue+1` | 2 levels up, 1 level down |
