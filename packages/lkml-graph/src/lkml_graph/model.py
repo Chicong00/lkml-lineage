@@ -1,0 +1,23 @@
+"""Types shared by every stage of the engine."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import Enum
+
+
+class Severity(str, Enum):
+    ERROR = "error"
+    WARNING = "warning"
+    INFO = "info"
+
+
+@dataclass(frozen=True)
+class Diagnostic:
+    """A problem found in the project. Codes are listed in docs/specs/02."""
+
+    code: str
+    severity: Severity
+    file: str
+    line: int
+    message: str

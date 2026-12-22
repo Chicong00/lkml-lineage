@@ -1,9 +1,11 @@
 # 02: LookML Edge Cases and Resolver Behavior
 
-Status: **Draft.** Rules in §3 are verified against Looker's documentation. Rules marked **[VERIFY]** are still assumptions and need a fixture and a doc reference before v0.1 ships.
+Status: **Draft.** Rules that describe how Looker behaves link to the documentation page that says so. Behavior the documentation does not settle is marked **[OPEN]**: it is not implemented until it has been confirmed in a real Looker instance.
 
 ## 0. Global rule: never crash
-Every failure becomes a diagnostic; the scan continues. Parse errors are per file (`lkml` raises `SyntaxError`, verified): the file contributes no nodes, and a diagnostic `LKML-E001` is emitted. Exit code policy is in spec 03.
+Every failure becomes a diagnostic; the scan continues. Parse errors are per file: the file contributes no nodes, and one diagnostic `LKML-E001` is emitted with the line of the problem. Exit code policy is in spec 03.
+
+`LKML-E001` covers every way `lkml` (v1.3.7) can fail, not only its `SyntaxError`: a single `;` (it loops forever), an unexpected `}` (it silently ignores the rest of the file), a missing `;;` or closing quote (`IndexError`), a parameter set twice in one block (`KeyError`), and files that cannot be read or are not UTF-8. Windows line endings and a byte order mark are accepted.
 
 | Code | Severity | Meaning |
 |---|---|---|
@@ -13,7 +15,7 @@ Every failure becomes a diagnostic; the scan continues. Parse errors are per fil
 | LKML-W002 | warning | `extends` target not found |
 | LKML-W003 | warning | Refinement of an object that doesn't exist |
 | LKML-W004 | warning | Circular `extends` / `include` |
-| LKML-W005 | warning | Same object defined twice (non-refinement) |
+| LKML-E003 | error | Same view or explore name defined twice in one model (non-refinement) |
 | LKML-I001 | info | Liquid/dynamic reference could not be statically resolved |
 
 ## 1. Pipeline order
@@ -26,10 +28,18 @@ Every failure becomes a diagnostic; the scan continues. Parse errors are per fil
 7. Sort and serialize.
 
 ## 2. Includes
-- Globs `*`, `**`, and `?` supported; matches sorted lexicographically for determinism.
-- A view/explore is only visible in a model if its file is reachable via includes from that model file (transitively **[VERIFY]**). Graph nodes for views are project-wide; `explore -> view` edges are only created when the view is in the model's reachable set, else `W001`.
+**From Looker's documentation** ([include](https://docs.cloud.google.com/looker/docs/reference/param-model-include), [importing projects](https://docs.cloud.google.com/looker/docs/importing-projects), [view](https://docs.cloud.google.com/looker/docs/reference/param-view-view), [explore](https://docs.cloud.google.com/looker/docs/reference/param-explore-explore), read 2026-12-22):
+- `include` works in model, view and explore files, and it is transitive: everything in the included file is added to the including file, after that file's own includes are resolved.
+- Paths: `PATH` and `./PATH` start from the current file's folder, `../PATH` from its parent folder, `/PATH` from the project root, `//NAME/PATH` from the root of the imported project `NAME`.
+- `*` matches within one folder level and `**` matches any depth. The `.lkml` and `.lookml` endings can be left out. Paths are case sensitive.
+- Only projects listed in the manifest can be imported. A model file cannot be included from another project.
+- View names must be unique within a model, and so must explore names. A duplicate is an error in Looker, including when one copy comes from an imported project. Two different models may each have their own `orders` view.
+- **[OPEN]** The order in which wildcard matches are included is not documented. It only matters for refinements, where Looker says not to use wildcards.
+
+**Our behavior:**
+- Wildcard matches are sorted so the output is always the same. A refinement that reaches a model through a wildcard gets a warning, because its order is not defined.
+- `explore -> view` edges are only created when the view is reachable from the model, else `W001`.
 - Include cycles: break at the second visit, emit `W004`.
-- `include:` inside a view file is legal; treat the same as a model.
 - Remote `manifest.lkml` projects: v0.x parses the manifest, keeps `//project/path` includes as `unresolved` leaf, never fetches.
 
 ## 3. `extends` and refinements
@@ -49,10 +59,7 @@ Every failure becomes a diagnostic; the scan continues. Parse errors are per fil
 - **`extends` in a refinement** adds to the object's `extends` list instead of replacing it. For one object, Looker applies in this order, each step overriding the last: its own `extends`, `extends` added by refinements, the object itself, then its refinements.
 - Looker advises against wildcard includes when you use refinements, because the order depends on the includes. We sort wildcard matches alphabetically and emit a warning when a refinement is found in a wildcard include.
 
-**Still to verify** with fixtures:
-- Whether a child that extends a refined parent sees the refinements. Assumed yes, since refinements are applied to the parent before it is copied.
-- The default `timeframes` of a `dimension_group` (§5) and how an unlisted timeframe is reported.
-- Whether includes are transitive (§2).
+**Confirmed in Looker (2026-12-22), not in the documentation:** a view that extends a refined view also gets the refinements, including one written *below* the child. So all refinements of a parent are applied before any child copies it. Tested with every view in one file.
 
 Resolver behavior independent of the above:
 - Effective object = fold(definitions, order). We keep **origin tracking per parameter** (which file/line produced the final value) so diff can attribute changes.
@@ -76,9 +83,15 @@ Resolver behavior independent of the above:
 ## 5. References (`${...}`)
 Grammar: `${view.field}`, `${field}` (same view), `${TABLE}`, `${view.SQL_TABLE_NAME}`, `${view.field._in_query}` etc. (suffix ignored for resolution, stored in attrs).
 - `${field}` resolves within the **effective** view (including inherited fields from extends/refinements).
-- `${a.b}` where `a` is a **join alias** in the surrounding explore (`from:`) resolves through the alias to the underlying view. Context (explore) is known only for explore-level constructs (`sql_on`, `sql_always_where`, `access_filter`, `required_joins`). In view-level SQL there is no explore context: `a` must be a view name, else `W001`.
-- `dimension_group`: `${created_date}` resolves to the generated field; timeframes/intervals enumerated from `timeframes:` (default set if omitted **[VERIFY]**).
-- Unknown suffixes/forms -> best effort, never crash.
+- `${a.b}`: `a` is the name the view has **inside an explore**, for view-level SQL as well as `sql_on`. With `join: customer { from: person }`, `${customer.id}` means `person.id` ([from for joins](https://docs.cloud.google.com/looker/docs/reference/param-explore-join-from)). A view-level reference is therefore resolved once per explore that uses the view. If an explore has no join named `a`, Looker reports "Unknown or inaccessible field" for that explore ([source](https://docs.cloud.google.com/looker/docs/best-practices/flows/error-unknown-or-inaccessible-field)), and we emit `W001` naming the explore.
+- An explore's own base view is named by `view_name` if set. With `from`, fields are referenced by the explore's name instead ([from for explores](https://docs.cloud.google.com/looker/docs/reference/param-explore-from)).
+- `${field::type}` (for example `${created_date::date}`) refers to `field`; the type is only a cast ([source](https://docs.cloud.google.com/looker/docs/sql-and-referring-to-lookml)).
+- `dimension_group` ([source](https://docs.cloud.google.com/looker/docs/reference/param-field-dimension-group)):
+  - `type: time` generates `<name>_<timeframe>`, except `yesno`, which is referenced as `${<name>}`.
+  - `type: duration` generates `<plural interval>_<name>`, for example `days_since_event`. Without `intervals`, all of them are generated: second, minute, hour, day, week, month, quarter, year.
+  - `type: time` without `timeframes` generates 18 fields: date, day_of_month, day_of_week, day_of_week_index, day_of_year, hour, hour_of_day, minute, month, month_name, month_num, quarter, quarter_of_year, time, time_of_day, week, week_of_year, year. The page also says "every timeframe option" is added, but a test in Looker (2026-12-22) showed exactly these 18.
+  - **[OPEN]** Whether `${<name>_raw}` works when `timeframes` is omitted. `raw` is never shown in an explore, so that test could not tell.
+- Any other form is reported as `W001`, never guessed.
 
 ## 6. Liquid / conditional refs
 Detected inside SQL, `html`, `label`, `link`, `required_access_grants`, `sql_always_where`:

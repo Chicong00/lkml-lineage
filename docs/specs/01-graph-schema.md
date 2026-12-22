@@ -45,7 +45,7 @@ Status: **Draft** until v0.1 ships. Schema version: `1`.
 `pdt` = a `view` with `derived_table` AND a persistence trigger (`datagroup_trigger`, `sql_trigger_value`, `persist_for`, `persist_with`). A derived table without persistence stays `view` with `attrs.derived_table_kind: "sql"|"native"`.
 
 ## 4. source_location and end_line
-`lkml.parse()` (verified, v1.3.7) exposes `line_number` for block/pair tokens but **not** the closing brace line. Rule: `end_line` = (start line of the next sibling block - 1, trimmed of trailing blank/comment lines), or the file's last non-blank line for the final block. Computed by a brace-matching pass over the raw text ignoring `;;` bodies and quoted strings.
+`end_line` is the line of the closing brace, so comments between two blocks belong to neither. `lkml`'s syntax tree (v1.3.7) has no line number for closing braces, but its tokens do. The parser pairs `{` with `}` in the token stream, where braces inside `;;` bodies, quoted strings and comments are already excluded.
 
 ## 5. Deterministic IDs
 Grammar: `<kind>:<name>` joined by `.` along the parent chain. Names are kept exactly as written in the LookML.
