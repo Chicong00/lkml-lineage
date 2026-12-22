@@ -23,3 +23,5 @@ out/
 .env
 .codegraph/
 
+.coverage
+htmlcov/

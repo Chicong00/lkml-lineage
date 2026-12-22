@@ -1,0 +1,35 @@
+# Workspace root. The installable package lives in packages/lkml-graph.
+[tool.uv.workspace]
+members = ["packages/*"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-cov>=5",
+    "mypy>=1.11",
+    "ruff>=0.6",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+extend-exclude = [".private"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4", "PL", "RUF"]
+ignore = ["PLR2004"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["lkml_graph"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["PLR0913"]
+
+[tool.mypy]
+strict = true
+python_version = "3.10"
+files = ["packages/lkml-graph/src", "packages/lkml-graph/tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["packages/lkml-graph/tests"]
+addopts = "-ra --strict-markers"
