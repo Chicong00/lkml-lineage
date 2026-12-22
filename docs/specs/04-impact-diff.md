@@ -8,7 +8,7 @@ Status: **Draft.** Ships in v0.4. The [demo](../demo/index.html) implements thes
 Both refs are resolved into full graphs and the graphs are compared. File moves with no semantic change produce an empty diff. The diff never modifies the working tree or index.
 
 ## 2. Impact rules
-- Impact flows from dependency to dependents over all edges, **except**: a field-level `extends` edge whose child *overrides* the changed parameter (e.g. child redefines `sql`) cuts the chain.
+- Impact flows from dependency to dependents over all edges, **except**: a field-level `extends` edge whose child *overrides* the changed parameter (e.g. child redefines `sql`) cuts the chain. An override that uses `${EXTENDED}` does **not** cut it, because the child still contains the parent's definition. Additive parameters (`link`, `filters`, ...) never cut it either. Cutting is decided per parameter, not per field.
 - `extends` propagates only from nodes whose **own definition changed**. A child's inherited copy of an unchanged definition is not "changed" just because its parent was impacted; it is impacted only through its own resolved references.
 - A new field on a parent appears on every child as an inherited copy: report it once as `added` on the parent, and as `impacted` (not `added`) on children.
 - A containing view is `touched` (contains changes), never `modified`, when only its fields changed.

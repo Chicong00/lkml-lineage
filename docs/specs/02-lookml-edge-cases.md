@@ -1,6 +1,6 @@
 # 02: LookML Edge Cases and Resolver Behavior
 
-Status: **Draft.** Rules marked **[VERIFY]** are assumptions about Looker's behavior that have *not* been checked against the official docs yet. Each one needs a fixture and a doc reference before v0.1 ships.
+Status: **Draft.** Rules in §3 are verified against Looker's documentation. Rules marked **[VERIFY]** are still assumptions and need a fixture and a doc reference before v0.1 ships.
 
 ## 0. Global rule: never crash
 Every failure becomes a diagnostic; the scan continues. Parse errors are per file (`lkml` raises `SyntaxError`, verified): the file contributes no nodes, and a diagnostic `LKML-E001` is emitted. Exit code policy is in spec 03.
@@ -21,7 +21,7 @@ Every failure becomes a diagnostic; the scan continues. Parse errors are per fil
 2. Parse each file independently (parallel-safe, cacheable).
 3. Per model: resolve `include` graph (globs, relative, `/abs/from/project/root`, `//remote_dep/...` -> unresolved in v0.x, `I001`-style info).
 4. Collect definitions of each view/explore in include order.
-5. Apply **refinements** then **extends** (order **[VERIFY]**, see §3).
+5. Apply `extends` and refinements in the order described in §3.
 6. Emit nodes, then resolve references -> edges.
 7. Sort and serialize.
 
@@ -37,13 +37,22 @@ Every failure becomes a diagnostic; the scan continues. Parse errors are per fil
 
 **Inherited fields:** every field a child gets from a parent (or overrides) is materialized as a node on the child view (`origin: inherited`, `attrs.inherited_from`) with a field-level `extends` edge to the parent field. `${child.field}` therefore resolves on the child. Multi-level chains (`c extends b extends a`) are resolved transitively and flattened; each hop keeps an edge so impact analysis can walk them.
 
-**[VERIFY] assumptions** (to be confirmed with fixtures + docs):
-- `extends: [a, b]`: parent parameters are merged into the child; when two parents set the same parameter, **the later-listed wins** **[VERIFY]**.
-- Field-level merge: child fields with the same name override the parent's field **per parameter** (non-listed parameters inherited).
-- Refinement `view: +orders`: applied in **include order** across files; multiple refinements stack with later overriding earlier. `final: yes` stops further refinements.
-- Refinements apply to the base object **before** extension resolution of objects that extend it **[VERIFY]**.
-- `${EXTENDED}` in a refinement/extension substitutes the previous definition's value.
-- `extension: required` views are real nodes with `attrs.extension_required: true`; no model explores them directly.
+**Verified against Looker's documentation** ([extends](https://cloud.google.com/looker/docs/reusing-code-with-extends), [refinements](https://cloud.google.com/looker/docs/lookml-refinements), read 2026-12):
+- **Conflicts:** an extending object wins over the object it extends, parameter by parameter. Parameters the child does not set are inherited.
+- **Several parents:** in `extends: [a, b]`, the item listed **last** wins a conflict. In a chain (`c` extends `b` extends `a`) the most derived object wins.
+- **Additive parameters** combine child and parent values instead of overriding: for fields `action`, `filters`, `link`; for parameters `allowed_value`; for derived tables `bind_filters`, `dev_filters`, `filters`, `sorts`; for views `extends`; for explores `access_filter`, `aggregate_table`, `extends`, `join`, `query`. So a child explore keeps its parent's joins and adds its own.
+- **`${EXTENDED}`** inside `sql` inserts the parent's `sql` into the child's. The child therefore *depends on* the parent's definition (a `references` edge to the parent field), and an override that uses it does **not** stop a change from flowing through. `EXTENDED*` does the same for lists such as `fields`.
+- **`sql_table_name`:** it is inherited like any other parameter. A view with neither `sql_table_name` nor `derived_table` uses its own name as the table name.
+- **Required extension:** `extension: required` objects cannot be used on their own. They are real nodes with `attrs.extension_required: true`.
+- **Models** cannot be extended.
+- **Refinement order:** refinements apply in the order their files are included (last wins), and top to bottom within a file (last wins). `final: yes` makes it an error for a later refinement to exist.
+- **`extends` in a refinement** adds to the object's `extends` list instead of replacing it. For one object, Looker applies in this order, each step overriding the last: its own `extends`, `extends` added by refinements, the object itself, then its refinements.
+- Looker advises against wildcard includes when you use refinements, because the order depends on the includes. We sort wildcard matches alphabetically and emit a warning when a refinement is found in a wildcard include.
+
+**Still to verify** with fixtures:
+- Whether a child that extends a refined parent sees the refinements. Assumed yes, since refinements are applied to the parent before it is copied.
+- The default `timeframes` of a `dimension_group` (§5) and how an unlisted timeframe is reported.
+- Whether includes are transitive (§2).
 
 Resolver behavior independent of the above:
 - Effective object = fold(definitions, order). We keep **origin tracking per parameter** (which file/line produced the final value) so diff can attribute changes.

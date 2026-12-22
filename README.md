@@ -26,7 +26,7 @@ Clone the repo and open [docs/demo/index.html](docs/demo/index.html) in a browse
 | [03: CLI and bridge contract](docs/specs/03-cli-and-bridge-contract.md) | Commands, exit codes, selectors, editor protocol |
 | [04: Git impact diff](docs/specs/04-impact-diff.md) | Impact rules and severity levels |
 
-See the [roadmap](ROADMAP.md) for what comes when, and [CONTRIBUTING](CONTRIBUTING.md) to help.
+The specs describe the planned design and are open to feedback.
 
 ## License
 

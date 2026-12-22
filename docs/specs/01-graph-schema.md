@@ -75,7 +75,7 @@ Direction convention: **edge points from dependent to dependency** (`A -> B` mea
 | kind | source -> target | notes |
 |---|---|---|
 | `includes` | model/view file-owner -> view or file-owner | target is a file-level node only if glob unresolved; otherwise expands to the views in it |
-| `extends` | view/explore -> parent; **also field -> parent field** for every inherited or overridden field | `ordinal` = position in `extends: [a,b]` list. Field-level edges make impact propagate: changing a parent field impacts every child copy that does not override it. `attrs.overridden: true` marks an override, where the chain stops (spec 04). |
+| `extends` | view/explore -> parent; **also field -> parent field** for every inherited or overridden field | `ordinal` = position in `extends: [a,b]` list. Field-level edges make impact propagate: changing a parent field impacts every child copy that does not override it. `attrs.overridden: true` marks an override of the changed parameter that stops the chain (spec 04). An override that uses `${EXTENDED}` also gets a `references` edge to the parent field. |
 | `refines` | *(reserved, not emitted in v0.x)* | Refinements are recorded as `extra_locations` + `attrs.refined_by` on the refined node, not as edges. |
 | `joins` | explore -> join node; join node -> view (`from`/name) | attrs: `relationship`, `join_type`, `sql_on_hash`, `required_joins` |
 | `derives_from` | view -> `table` ; pdt -> pdt/view/explore (`explore_source`) ; generated field -> group | |
