@@ -22,11 +22,16 @@ _DASHBOARD_ENDING = ".dashboard.lookml"
 
 @dataclass(frozen=True)
 class Model:
-    """A model and every file it includes, in the order Looker adds them. Its own file is last."""
+    """A model and every file it includes, in the order Looker adds them. Its own file is last.
+
+    ``unordered`` lists the files whose place in that order Looker does not define, because a
+    wildcard that matches several files led to them.
+    """
 
     name: str
     file: str
     files: tuple[str, ...]
+    unordered: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -97,6 +102,7 @@ class _Include:
     target: _File
     line: int
     is_wildcard: bool
+    is_unordered: bool
 
 
 class _IncludeError(Exception):
@@ -127,7 +133,7 @@ class _Loader:
                 name = file.path.rsplit("/", 1)[-1].removesuffix(_MODEL_ENDING)
                 if any(m.name == name for m in models):
                     self._report("LKML-E003", file.name, 1, f"Model '{name}' is defined twice")
-                models.append(Model(name, file.name, self._collect(file)))
+                models.append(Model(name, file.name, *self._collect(file)))
         if self.missing:
             raise MissingDependenciesError(tuple(self.missing.values()))
 
@@ -138,10 +144,13 @@ class _Loader:
         ordered = sorted(self.diagnostics, key=lambda d: (d.file, d.line, d.code, d.message))
         return Project(tuple(sorted(models, key=lambda m: m.name)), self.parsed, tuple(ordered))
 
-    def _collect(self, model: _File) -> tuple[str, ...]:
-        """Files of one model, depth first. Uses its own stack: include chains can be long."""
+    def _collect(self, model: _File) -> tuple[tuple[str, ...], frozenset[str]]:
+        """Files of one model, depth first, and which of them have no defined order.
+
+        Uses its own stack: include chains can be long."""
         done: dict[str, None] = {}
         entered = {model.name}
+        unordered: set[str] = set()
         stack = [(model, iter(self._includes(model)))]
         while stack:
             file, includes = stack[-1]
@@ -151,11 +160,13 @@ class _Loader:
                 done[file.name] = None
             elif include.target.name not in entered:
                 entered.add(include.target.name)
+                if include.is_unordered or file.name in unordered:
+                    unordered.add(include.target.name)
                 stack.append((include.target, iter(self._includes(include.target))))
             elif include.target.name not in done and not include.is_wildcard:
                 message = f"Circular include of '{include.target.name}'"
                 self._report("LKML-W004", file.name, include.line, message)
-        return tuple(done)
+        return tuple(done), frozenset(unordered)
 
     def _includes(self, file: _File) -> list[_Include]:
         if file.name not in self.includes:
@@ -179,7 +190,7 @@ class _Loader:
                 continue
             for target in targets:
                 if not target.path.endswith(_MODEL_ENDING):
-                    yield _Include(target, line, "*" in item.value)
+                    yield _Include(target, line, "*" in item.value, len(targets) > 1)
                 elif target != file:
                     message = f"Model file '{target.name}' cannot be included, so it is ignored"
                     self._report("LKML-W006", file.name, line, message)

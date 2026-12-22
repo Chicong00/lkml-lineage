@@ -11,14 +11,18 @@ Every failure becomes a diagnostic; the scan continues. Parse errors are per fil
 |---|---|---|
 | LKML-E001 | error | File failed to parse |
 | LKML-E002 | error | `include` matches no file, or cannot be resolved |
+| LKML-E004 | error | Two fields with the same name in one view, or a set or join defined twice |
+| LKML-E005 | error | An object is refined after its `final: yes` refinement |
 | LKML-W001 | warning | Unresolved view/field reference |
-| LKML-W002 | warning | `extends` target not found |
+| LKML-W002 | warning | `extends` target not found, or `EXTENDED` with nothing to insert |
 | LKML-W003 | warning | Refinement of an object that doesn't exist |
 | LKML-W004 | warning | Circular `extends` / `include` |
 | LKML-E003 | error | Same view or explore name defined twice in one model (non-refinement) |
 | LKML-W006 | warning | A model file is included by another file (ignored) |
+| LKML-W007 | warning | The order of refinements is undefined, because a wildcard includes them |
 | LKML-I001 | info | Liquid/dynamic reference could not be statically resolved |
 | LKML-I002 | info | No model includes this file, so Looker does not use it |
+| LKML-I003 | info | Two definitions combine in a way Looker does not document |
 
 ## 1. Pipeline order
 1. Discover files; hash each (cache key).
@@ -43,7 +47,7 @@ Every failure becomes a diagnostic; the scan continues. Parse errors are per fil
 
 **Our behavior:**
 - Files are collected depth first: a file's includes come before the file itself. Each file is collected once per model, at its first place in that order.
-- Wildcard matches are sorted so the output is always the same. A refinement that reaches a model through a wildcard gets a warning, because its order is not defined.
+- Wildcard matches are sorted so the output is always the same. If an object is refined in several files and a wildcard matching several files led to one of them, that refinement gets `W007`, because Looker does not define which one wins.
 - An included model file is ignored and reported as `W006`, except when a wildcard in a model matches that model itself.
 - Files that include each other are reported as `W004` when both includes name the file directly. Wildcards often match back by accident, so those are not reported.
 - `**` must be a whole folder name (`/views/**/*.view`). Anything else is `E002`, because its meaning is not documented.
@@ -69,17 +73,27 @@ Every failure becomes a diagnostic; the scan continues. Parse errors are per fil
 - **Models** cannot be extended.
 - **Refinement order:** refinements apply in the order their files are included (last wins), and top to bottom within a file (last wins). `final: yes` makes it an error for a later refinement to exist.
 - **`extends` in a refinement** adds to the object's `extends` list instead of replacing it. For one object, Looker applies in this order, each step overriding the last: its own `extends`, `extends` added by refinements, the object itself, then its refinements.
-- Looker advises against wildcard includes when you use refinements, because the order depends on the includes. We sort wildcard matches alphabetically and emit a warning when a refinement is found in a wildcard include.
+- Looker advises against wildcard includes when you use refinements, because the order depends on the includes.
 
 **Confirmed in Looker (2026-12-22), not in the documentation:** a view that extends a refined view also gets the refinements, including one written *below* the child. So all refinements of a parent are applied before any child copies it. Tested with every view in one file.
 
-Resolver behavior independent of the above:
-- Effective object = fold(definitions, order). We keep **origin tracking per parameter** (which file/line produced the final value) so diff can attribute changes.
-- Edges are computed from the *effective* object (e.g. a refinement adding `sql: ${other.x}` yields a `references` edge located in the refinement file).
-- Extending a missing object -> `W002`, object kept with whatever it defines.
-- Refining a missing object -> `W003`, definitions kept as a stub node `origin: "unresolved"`.
-- Extends cycle -> `W004`, cycle edge dropped.
-- Explore `extends` and `view` `extends` share the same code path; explore refinements may add joins (new `joins` edges).
+**Confirmed in Looker (2026-12-22), not in the documentation:** when parent and child both have the same `join`, it is merged parameter by parameter, like a field. When both have `always_filter`, the filters of both apply.
+
+**Field names** are shared by dimensions, measures, filters and parameters: two with the same name in one view is an error in Looker ([source](https://docs.cloud.google.com/looker/docs/best-practices/error-redefinition-of-field)).
+
+**Explore with both `view_name` and `from`** (usually after `extends`): `from` is the view that is used, `view_name` is the name in references ([source](https://docs.cloud.google.com/looker/docs/best-practices/how-to-troubleshoot-advanced-extends-use-cases)).
+
+**[OPEN]** How other nested blocks combine when parent and child both have them: the same `aggregate_table` or `query` name, `explore_source`, `conditionally_filter`, `case`, or `link` in a `dimension_group`. Also `EXTENDED` inside a refinement. We merge a single block parameter by parameter, replace repeated ones, and report `I003` at every place where this happens.
+
+**Our behavior:**
+- Every value keeps its **origins**: the definitions it was written in, with file and lines, the winning one last. A value built with `EXTENDED` has the parent's origins too.
+- `extends`, `extension` and `final` describe the object itself, so a child does not get them.
+- A value that arrives twice through a shared ancestor is kept once.
+- Extending a missing object -> `W002`; the object keeps whatever it defines.
+- Refining a missing object -> `W003`; the refinement is ignored.
+- Extends cycle -> `W004` once; the `extends` that closes the cycle is dropped.
+- The same view or explore defined twice in a model -> `E003`; the first is used.
+- Views and explores share the same code path.
 
 ## 4. Derived tables, PDTs, NDTs
 | Case | Node | Edges |
