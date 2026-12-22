@@ -1,0 +1,25 @@
+# Private working notes and real-project data. Never commit.
+.private/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+dist/
+build/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+
+# Node / VS Code extension
+node_modules/
+out/
+*.vsix
+
+# Local tools and secrets
+.DS_Store
+.env
+.codegraph/
+

@@ -1,0 +1,974 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>lkml-graph — interactive demo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#1e1e1e;--panel:#252526;--panel2:#2d2d30;--bd:#3c3c3c;--tx:#cccccc;--dim:#8b949e;--acc:#007acc;
+--add:#3fb950;--mod:#d29922;--del:#f85149;--imp:#a371f7;--up:#3794ff;--down:#f0883e}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--tx);font:12px/1.4 -apple-system,"Segoe UI",system-ui,sans-serif}
+button{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--bd);border-radius:4px;padding:3px 9px;cursor:pointer}
+button:hover{background:#37373d}button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+input[type=text]{font:12px ui-monospace,Menlo,Consolas,monospace;background:#1b1b1c;color:var(--tx);border:1px solid var(--bd);border-radius:4px;padding:4px 8px}
+input[type=text]:focus{outline:1px solid var(--acc)}
+#app{display:flex;flex-direction:column;height:100%}
+#titlebar{background:#323233;padding:5px 12px;display:flex;gap:12px;align-items:center;border-bottom:1px solid #000}
+#titlebar b{font-weight:600}#titlebar .sub{color:var(--dim)}
+#steps{display:flex;gap:6px;align-items:center;background:var(--panel);padding:6px 12px;border-bottom:1px solid var(--bd)}
+#steps .step{display:flex;gap:6px;align-items:center;padding:3px 10px;border-radius:14px;border:1px solid var(--bd);cursor:pointer;background:var(--bg)}
+#steps .step.on{border-color:var(--acc);background:#0b3a57}
+#steps .step i{font-style:normal;background:var(--acc);color:#fff;border-radius:50%;width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;font-size:10px}
+#steps .arrow{color:var(--dim)}
+#steps .eng{margin-left:auto;color:var(--dim)}#steps .eng b{color:var(--add)}
+main{flex:1;display:flex;min-height:0}
+#editor{width:36%;min-width:320px;display:flex;flex-direction:column;border-right:1px solid var(--bd);background:var(--bg)}
+#etools{display:flex;gap:4px;align-items:center;background:var(--panel);padding:3px 6px;border-bottom:1px solid var(--bd)}
+#filetabs{display:flex;overflow-x:auto;background:var(--panel);border-bottom:1px solid var(--bd);flex:none}
+#filetabs div{padding:5px 11px;white-space:nowrap;cursor:pointer;color:var(--dim);border-right:1px solid var(--bd)}
+#filetabs div.on{background:var(--bg);color:#fff;border-top:1px solid var(--acc)}
+#code{flex:1;overflow:auto;font:12.5px/1.55 ui-monospace,Menlo,Consolas,monospace;padding:4px 0}
+.ln{display:flex;cursor:text;white-space:pre}.ln:hover{background:#2a2d2e}
+.ln .n{width:42px;flex:none;text-align:right;padding-right:10px;color:#6e7681;user-select:none}
+.ln .g{width:5px;flex:none;margin-right:4px}
+.ln.hot{background:#264f78}.ln.flash{animation:fl 1.4s}
+@keyframes fl{0%,40%{background:#7a5c00}100%{background:transparent}}
+.ln.cur .n{color:#fff}
+.g.add{background:var(--add)}.g.mod{background:var(--mod)}.g.del{background:var(--del)}
+.lens{padding-left:56px;font:11px -apple-system,"Segoe UI",sans-serif;color:#8b949e;cursor:pointer;height:16px;line-height:16px}
+.lens:hover span.l{color:#fff;text-decoration:underline}
+.lens .up{color:var(--up)}.lens .dn{color:var(--down)}.lens .st{font-weight:600}
+.k{color:#c586c0}.s{color:#ce9178}.r{color:#d19a66}.c{color:#6a9955}.v{color:#9cdcfe}.t{color:#6e7681}.b{color:#569cd6}
+#graphpane{flex:1;display:flex;flex-direction:column;min-width:0}
+#toolbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;background:var(--panel);padding:5px 8px;border-bottom:1px solid var(--bd)}
+#toolbar .grp{display:flex;gap:3px;align-items:center}#sel{flex:1;min-width:200px}
+.seg button{border-radius:0;padding:2px 7px}.seg button:first-child{border-radius:4px 0 0 4px}.seg button:last-child{border-radius:0 4px 4px 0}
+.err{color:var(--del)}.warn{color:var(--mod)}
+#canvaswrap{flex:1;position:relative;overflow:hidden;background:
+ radial-gradient(circle,#2f2f2f 1px,transparent 1px) 0 0/22px 22px,#1b1b1c}
+svg#svg{width:100%;height:100%;display:block;cursor:grab}svg#svg:active{cursor:grabbing}
+#legend{position:absolute;right:8px;bottom:8px;background:#252526ee;border:1px solid var(--bd);border-radius:6px;padding:6px 9px;font-size:11px;max-width:260px}
+#legend div{display:flex;align-items:center;gap:6px;margin:2px 0}#legend i{display:inline-block;width:18px;height:0;border-top:2px solid}
+#legend u{display:inline-block;width:10px;height:10px;border-radius:2px;text-decoration:none}
+#changes{position:absolute;left:8px;top:8px;bottom:8px;width:228px;background:#252526f2;border:1px solid var(--bd);border-radius:6px;overflow:auto;padding:8px;display:none}
+#changes h4{margin:8px 0 3px;font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+#changes .it{padding:3px 5px;border-radius:3px;cursor:pointer;display:flex;gap:6px;align-items:baseline}
+#changes .it:hover{background:#37373d}#changes .it small{color:var(--dim);margin-left:auto}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none}
+#infobar{background:var(--panel);border-top:1px solid var(--bd);padding:5px 10px;color:var(--dim);min-height:26px}
+#infobar b{color:var(--tx)}
+#bottom{height:215px;border-top:1px solid var(--bd);display:flex;flex-direction:column;background:var(--bg);flex:none}
+#btabs{display:flex;background:var(--panel);border-bottom:1px solid var(--bd)}
+#btabs div{padding:4px 14px;cursor:pointer;color:var(--dim)}#btabs div.on{color:#fff;border-bottom:1px solid var(--acc)}
+#bbody{flex:1;overflow:auto;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;padding:6px 10px;white-space:pre-wrap}
+#bbody .prompt{color:var(--add)}#bbody .dim{color:var(--dim)}#bbody .out{color:#d4d4d4}
+#bbody a{color:var(--up);cursor:pointer}
+#tin{display:flex;gap:6px;align-items:center;margin-top:4px}#tin input{flex:1}
+.quick{display:flex;gap:4px;flex-wrap:wrap;margin:4px 0 6px;font-family:-apple-system,"Segoe UI",sans-serif}
+.quick button{font-size:11px;padding:1px 7px}
+.hit{cursor:pointer}.hit:hover{stroke:#ffffff40}.card{cursor:grab}.card .hd{cursor:grab}.card:active,.card:active .hd{cursor:grabbing}
+#infobar a{color:#6cb6ff;cursor:pointer}#infobar a:hover{text-decoration:underline}
+#search{margin-left:auto;position:relative;width:340px}#search input{width:100%}
+#sres{position:absolute;top:28px;left:0;right:0;background:#252526;border:1px solid var(--bd);border-radius:5px;box-shadow:0 6px 18px #000a;z-index:20;max-height:360px;overflow:auto;display:none}
+#sres div{padding:5px 9px;cursor:pointer;display:flex;gap:8px;align-items:baseline}#sres div.on,#sres div:hover{background:#04395e}
+#sres small{color:var(--dim)}#sres small:last-child{margin-left:auto}
+text{font-family:-apple-system,"Segoe UI",system-ui,sans-serif}
+</style>
+</head>
+<body>
+<div id="app">
+ <div id="titlebar"><b>lkml-graph</b><span class="sub">interactive demo · sample LookML project, not your repo</span><div id="search"><input type="text" id="q" placeholder="Search any view or field ( / )" spellcheck="false" autocomplete="off"><div id="sres"></div></div></div>
+ <div id="steps"></div>
+ <main>
+  <section id="editor">
+   <div id="etools"></div>
+   <div id="filetabs"></div>
+   <div id="code"></div>
+  </section>
+  <section id="graphpane">
+   <div id="toolbar"></div>
+   <div id="canvaswrap">
+     <svg id="svg"></svg>
+     <div id="changes"></div>
+     <div id="legend"></div>
+   </div>
+   <div id="infobar"></div>
+  </section>
+ </main>
+ <section id="bottom">
+  <div id="btabs"></div>
+  <div id="bbody"></div>
+ </section>
+</div>
+
+<script>
+/* =====================================================================
+   ENGINE  (no DOM below this line until the UI marker)
+   Mirrors the specs: node ids (01), resolver rules (02), selectors (03)
+   ===================================================================== */
+const FIELD_KINDS = new Set(['dimension','measure','dimension_group']);
+const isField = n => !!n && FIELD_KINDS.has(n.kind);
+
+/* ---- sample project, as data. variant 'head' = PR branch, 'base' = origin/main ---- */
+function sampleProject(variant){
+  const head = variant === 'head';
+  const D=(n,o={})=>({k:'dimension',n,...o}), M=(n,o={})=>({k:'measure',n,...o}), G=(n,o={})=>({k:'dimension_group',n,...o});
+  const views = [
+    {name:'base_orders',file:'views/base_orders.view.lkml',req:true,fields:[
+      D('id',{type:'number',pk:1,sql:'${TABLE}.id'}),
+      D('customer_id',{type:'number',sql:'${TABLE}.customer_id'}),
+      D('amount',{type:'number',sql: head ? '${TABLE}.amount - ${tax}' : '${TABLE}.amount'}),
+      ...(head ? [D('tax',{type:'number',sql:'${TABLE}.tax'})] : []),
+      G('created',{type:'time',sql:'${TABLE}.created_at'}),
+      M('total_revenue',{type:'sum',sql:'${amount}'}),
+      M('count',{type:'count'})]},
+    {name:'orders',file:'views/orders.view.lkml',ext:'base_orders',table:'public.orders',fields:[
+      ...(head ? [] : [D('fx_rate',{type:'number',sql:'1.0'})]),
+      D('amount_usd',{type:'number',sql:'${amount} * ${fx_rate}'}),
+      ...(head ? [M('avg_order_value',{type:'number',sql:'${total_revenue} / NULLIF(${count}, 0)'})] : [])]},
+    {name:'orders_eu',file:'views/orders.view.lkml',ext:'base_orders',table:'eu.orders',fields:[
+      D('amount',{type:'number',sql:'${TABLE}.amount_eur * 1.08'})]},
+    {name:'customers',file:'views/customers.view.lkml',table:'public.customers',fields:[
+      D('id',{type:'number',pk:1,sql:'${TABLE}.id'}),
+      D('name',{type:'string',sql:'${TABLE}.name'}),
+      D('lifetime_value',{type:'number',sql:'${customer_ltv.ltv}'}),
+      D('display_name',{type:'string',sql:'${name}',cond:['customer_ltv.ltv']}),
+      M('count',{type:'count'})]},
+    {name:'customer_ltv',file:'views/customer_ltv.view.lkml',ndt:{explore:'orders_core',trigger:'daily',
+      cols:[['customer_id','orders.customer_id'],['ltv','orders.total_revenue']]},fields:[
+      D('customer_id',{type:'number',pk:1,refs:['orders.customer_id']}),
+      D('ltv',{type:'number',refs:['orders.total_revenue']})]},
+    {name:'order_items',file:'views/order_items.view.lkml',table:'public.order_items',fields:[
+      D('id',{type:'number',pk:1,sql:'${TABLE}.id'}),
+      D('order_id',{type:'number',sql:'${TABLE}.order_id'}),
+      D('sku',{type:'string',sql:'${TABLE}.sku'}),
+      D('price',{type:'number',sql:'${TABLE}.price'}),
+      M('total_price',{type:'sum',sql:'${price}'}),
+      M('items',{type:'count'})]},
+  ];
+  const explores = [
+    {name:'orders_core',view:'orders',joins:[]},
+    {name:'orders',view:'orders',joins:[
+      {name:'customers',rel:'many_to_one',on:'${orders.customer_id} = ${customers.id}'},
+      {name:'order_items',rel:'one_to_many',on:'${orders.id} = ${order_items.order_id}'},
+      {name:'customer_ltv',rel:'many_to_one',on:'${customers.id} = ${customer_ltv.customer_id}'}]},
+    {name:'orders_eu',view:'orders_eu',ext:'orders_core',joins:[
+      {name:'customers',rel:'many_to_one',on:'${orders_eu.customer_id} = ${customers.id}'}]},
+  ];
+  const dashboards = [
+    {name:'revenue_overview',title:'Revenue Overview',explore:'orders',fields:['orders.total_revenue','customers.count']},
+    {name:'customer_health',title:'Customer Health',explore:'orders',fields:['customers.lifetime_value','customers.count']},
+  ];
+  return {views,explores,dashboards};
+}
+
+/* ---- generate LookML text + resolve into the canonical graph ---- */
+function buildGraph(spec){
+  const files=new Map(), loc=new Map(), nodes=new Map(), edges=[], diags=[], ekeys=new Set();
+  const W=f=>{ if(!files.has(f)) files.set(f,[]); const a=files.get(f); return s=>{a.push(s); return a.length;}; };
+  const addNode=n=>{nodes.set(n.id,n); return n;};
+  const addEdge=(s,t,k,x={})=>{const key=s+'|'+t+'|'+k; if(ekeys.has(key)) return; ekeys.add(key); edges.push({s,t,k,...x});};
+  const vmap=new Map(spec.views.map(v=>[v.name,v]));
+  const fid=(v,n,k)=>`view:${v}.${k}:${n}`;
+
+  // ---------- 1. write the LookML files, remembering line ranges ----------
+  for(const v of spec.views){
+    const w=W(v.file); if(files.get(v.file).length) w('');
+    const vs=w(`view: ${v.name} {`);
+    if(v.ext) w(`  extends: [${v.ext}]`);
+    if(v.req) w('  extension: required');
+    if(v.table) w(`  sql_table_name: ${v.table} ;;`);
+    if(v.ndt){ w('  derived_table: {'); w(`    explore_source: ${v.ndt.explore} {`);
+      for(const [c,f] of v.ndt.cols) w(`      column: ${c} { field: ${f} }`);
+      w('    }'); w(`    datagroup_trigger: ${v.ndt.trigger}`); w('  }'); }
+    for(const f of v.fields){
+      w(''); const s=w(`  ${f.k}: ${f.n} {`);
+      if(f.type) w(`    type: ${f.type}`);
+      if(f.pk) w('    primary_key: yes');
+      if(f.sql) w(`    sql: ${f.sql} ;;`);
+      if(f.cond) w(`    html: {% if ${f.cond[0]}._in_query %}<b>{{ value }}</b>{% else %}{{ value }}{% endif %} ;;`);
+      const e=w('  }'); loc.set(fid(v.name,f.n,f.k),{file:v.file,start:s,end:e});
+    }
+    const ve=w('}'); loc.set('view:'+v.name,{file:v.file,start:vs,end:ve});
+  }
+  const MF='models/sales.model.lkml';
+  { const w=W(MF); w('connection: "warehouse"'); w('include: "/views/**/*.view.lkml"'); w('include: "/dashboards/*.dashboard.lookml"'); w('');
+    const ds=w('datagroup: daily {'); w('  sql_trigger_value: SELECT CURRENT_DATE ;;'); const de=w('}');
+    loc.set('model:sales.datagroup:daily',{file:MF,start:ds,end:de});
+    for(const x of spec.explores){
+      w(''); const s=w(`explore: ${x.name} {`);
+      if(x.view!==x.name) w(`  view_name: ${x.view}`);
+      if(x.ext) w(`  extends: [${x.ext}]`);
+      for(const j of x.joins){ const js=w(`  join: ${j.name} {`); w(`    relationship: ${j.rel}`); w(`    sql_on: ${j.on} ;;`);
+        const je=w('  }'); loc.set(`model:sales.explore:${x.name}.join:${j.name}`,{file:MF,start:js,end:je}); }
+      const e=w('}'); loc.set('model:sales.explore:'+x.name,{file:MF,start:s,end:e});
+    } }
+  for(const d of spec.dashboards){
+    const f=`dashboards/${d.name}.dashboard.lookml`, w=W(f);
+    const s=w(`- dashboard: ${d.name}`); w(`  title: ${d.title}`); w('  elements:'); w(`  - title: ${d.title}`);
+    w(`    explore: ${d.explore}`); const e=w(`    fields: [${d.fields.join(', ')}]`);
+    loc.set('dashboard:'+d.name,{file:f,start:s,end:e});
+  }
+
+  // ---------- 2. effective views: inheritance via extends (field copies on the child) ----------
+  const effMemo=new Map();
+  const eff=(vn,stack=[])=>{
+    if(effMemo.has(vn)) return effMemo.get(vn);
+    const v=vmap.get(vn), m=new Map(); effMemo.set(vn,m); if(!v) return m;
+    if(v.ext){
+      if(stack.includes(v.ext)) diags.push({code:'LKML-W004',sev:'warning',file:v.file,line:1,msg:`circular extends: ${vn} -> ${v.ext}`});
+      else for(const [n,e] of eff(v.ext,[...stack,vn])) m.set(n,{def:e.def,origin:'inherited',defView:e.defView,parentId:fid(v.ext,n,e.def.k)});
+    }
+    for(const f of v.fields){ const p=m.get(f.n); m.set(f.n,{def:f,origin:'defined',defView:vn,parentId:p?fid(v.ext,f.n,p.def.k):null}); }
+    return m;
+  };
+  const parseRefs=sql=>{ const out=[]; if(!sql) return out; sql.replace(/\$\{([^}]+)\}/g,(_,r)=>{ r=r.trim(); if(r!=='TABLE') out.push(r); return ''; }); return out; };
+  const resolveRef=(src,ctx,r,kind,L)=>{
+    let [a,b]=r.split('.'); if(b===undefined){ b=a; a=ctx; }
+    if(b==='SQL_TABLE_NAME'){ if(vmap.has(a)) addEdge('view:'+ctx,'view:'+a,'derives_from'); return; }
+    const e=eff(a).get(b);
+    if(e){ addEdge(src,fid(a,b,e.def.k),kind); return; }
+    const tid=fid(a,b,'dimension');
+    if(!nodes.has(tid)) nodes.set(tid,{id:tid,kind:'dimension',name:b,view:a,origin:'unresolved',sig:''});
+    addEdge(src,tid,kind,{unresolved:true});
+    diags.push({code:'LKML-W001',sev:'warning',file:L?L.file:'?',line:L?L.start:1,msg:`unresolved reference \${${r}} in ${src}`});
+  };
+
+  // ---------- 3. nodes + edges ----------
+  addNode({id:'model:sales.datagroup:daily',kind:'datagroup',name:'daily',sig:''});
+  for(const v of spec.views){
+    const vid='view:'+v.name;
+    addNode({id:vid,kind:v.ndt?'pdt':'view',name:v.name,sig:JSON.stringify([v.table,v.ext,v.ndt,!!v.req]),file:v.file});
+  }
+  for(const x of spec.explores){
+    const id='model:sales.explore:'+x.name;
+    addNode({id,kind:'explore',name:x.name,sig:JSON.stringify([x.view,x.ext,x.joins]),baseView:x.view,joins:x.joins});
+  }
+  for(const d of spec.dashboards) addNode({id:'dashboard:'+d.name,kind:'dashboard',name:d.name,sig:JSON.stringify([d.explore,d.fields])});
+  for(const v of spec.views){
+    const vid='view:'+v.name;
+    if(v.table){ const tid='table:'+v.table; if(!nodes.has(tid)) addNode({id:tid,kind:'table',name:v.table,sig:''}); addEdge(vid,tid,'derives_from'); }
+    if(v.ext) addEdge(vid,'view:'+v.ext,'extends');
+    if(v.ndt){ addEdge(vid,'model:sales.explore:'+v.ndt.explore,'derives_from'); addEdge(vid,'model:sales.datagroup:'+v.ndt.trigger,'references'); }
+    for(const [n,e] of eff(v.name)){
+      const f=e.def, id=fid(v.name,n,f.k), L=loc.get(fid(e.defView,n,f.k));
+      addNode({id,kind:f.k,name:n,view:v.name,origin:e.origin,type:f.type,pk:!!f.pk,
+        inheritedFrom:e.origin==='inherited'?e.parentId:null,
+        sig:e.origin==='defined'?JSON.stringify([f.k,f.type,!!f.pk,f.sql,f.refs,f.cond]):'inh:'+e.parentId});
+      loc.set(id,L);
+    }
+  }
+  for(const v of spec.views) for(const [n,e] of eff(v.name)){
+    const f=e.def, id=fid(v.name,n,f.k), L=loc.get(id);
+    if(e.parentId) addEdge(id,e.parentId,'extends',{overridden:e.origin==='defined'});
+    for(const r of [...(f.refs||[]),...parseRefs(f.sql)]) resolveRef(id,v.name,r,'references',L);
+    for(const r of f.cond||[]) resolveRef(id,v.name,r,'conditional_ref',L);
+  }
+  for(const x of spec.explores){
+    const id='model:sales.explore:'+x.name;
+    addEdge(id,'view:'+x.view,'joins'); for(const j of x.joins) addEdge(id,'view:'+j.name,'joins');
+    if(x.ext) addEdge(id,'model:sales.explore:'+x.ext,'extends');
+  }
+  for(const d of spec.dashboards){
+    const id='dashboard:'+d.name; addEdge(id,'model:sales.explore:'+d.explore,'references');
+    for(const r of d.fields) resolveRef(id,null,r,'references',loc.get(id));
+  }
+  return finalize({nodes,edges,loc,files,diags});
+}
+
+function finalize(G){
+  const contOf=id=>{ const n=G.nodes.get(id); return isField(n)?'view:'+n.view:id; };
+  G.contOf=contOf;
+  const mk=()=>new Map(), push=(m,k,v)=>{ if(!m.has(k)) m.set(k,[]); m.get(k).push(v); };
+  G.fo=mk(); G.fi=mk(); G.co=mk(); G.ci=mk(); G.ao=mk(); G.ai=mk();
+  const seen=new Set();
+  for(const e of G.edges){
+    push(G.ao,e.s,{to:e.t,e}); push(G.ai,e.t,{to:e.s,e});
+    const ns=G.nodes.get(e.s), nt=G.nodes.get(e.t);
+    if((isField(ns)||(ns&&ns.kind==='dashboard')) && isField(nt)){ push(G.fo,e.s,{to:e.t,e}); push(G.fi,e.t,{to:e.s,e}); }
+    const cs=contOf(e.s), ct=contOf(e.t); if(cs===ct||!G.nodes.has(cs)||!G.nodes.has(ct)) continue;
+    const key=cs+'|'+ct+'|'+e.k; if(seen.has(key)) continue; seen.add(key);
+    push(G.co,cs,{to:ct,e:{...e,s:cs,t:ct}}); push(G.ci,ct,{to:cs,e:{...e,s:cs,t:ct}});
+  }
+  G.fieldsOf=vid=>[...G.nodes.values()].filter(n=>isField(n)&&'view:'+n.view===vid);
+  return G;
+}
+
+/* ---- selector engine (spec 03 §3) ---- */
+class SelErr extends Error{}
+const KIND_ALIAS={view:['view','pdt'],pdt:['pdt'],explore:['explore'],dimension:['dimension','dimension_group'],measure:['measure'],
+  table:['table'],dashboard:['dashboard'],datagroup:['datagroup'],dimension_group:['dimension_group']};
+function parseSelector(str){
+  const out=[], d=s=>!s?0:(s.replace('+','')===''?Infinity:parseInt(s.replace('+',''),10));
+  for(const tok of str.trim().split(/\s+/).filter(Boolean)){
+    const m=/^(\d*\+)?([a-z_]+):([^+\s]+)(\+\d*)?$/.exec(tok);
+    if(!m) throw new SelErr(`cannot parse selector term '${tok}'`);
+    if(!KIND_ALIAS[m[2]]) throw new SelErr(`unknown node kind '${m[2]}' (try: ${Object.keys(KIND_ALIAS).join(', ')})`);
+    out.push({raw:tok,kind:m[2],ref:m[3],up:d(m[1]),down:d(m[4])});
+  }
+  if(!out.length) throw new SelErr('empty selector'); return out;
+}
+function matchNodes(G,t){
+  const kinds=KIND_ALIAS[t.kind];
+  const re=new RegExp('^'+t.ref.replace(/[.+^${}()|[\]\\]/g,'\\$&').replace(/\*/g,'.*')+'$'); const res=[];
+  for(const n of G.nodes.values()){
+    if(!kinds.includes(n.kind)||n.origin==='unresolved') continue;
+    const keys=isField(n)?[`${n.view}.${n.name}`]:(n.kind==='explore'?[n.name,'sales:'+n.name]:[n.name]);
+    if(keys.some(k=>re.test(k))) res.push(n.id);
+  }
+  return res;
+}
+function trav(adj,starts,depth,filt){
+  const dist=new Map(); let fr=[]; for(const s of starts){ dist.set(s,0); fr.push(s); }
+  for(let d=1; d<=depth && fr.length; d++){ const nx=[];
+    for(const id of fr) for(const {to,e} of adj.get(id)||[]){ if(!filt(e)||dist.has(to)) continue; dist.set(to,d); nx.push(to); }
+    fr=nx; }
+  return dist;
+}
+function evalSelector(G,str,opt={}){
+  const terms=parseSelector(str), nodes=new Set(), roles=new Map(), warn=[]; let mode='container';
+  const filt=e=>opt.cond!==false||e.k!=='conditional_ref';
+  for(const t of terms){
+    const base=matchNodes(G,t);
+    if(!base.length){ warn.push(`'${t.raw}' matched nothing`); continue; }
+    const fm=base.every(id=>isField(G.nodes.get(id))); if(fm) mode='field';
+    const up=trav(fm?G.fo:G.co,base,t.up,filt), dn=trav(fm?G.fi:G.ci,base,t.down,filt);
+    for(const id of up.keys()){ nodes.add(id); if(!roles.has(id)) roles.set(id,'up'); }
+    for(const id of dn.keys()){ nodes.add(id); if(!roles.has(id)||roles.get(id)==='up') roles.set(id,roles.get(id)==='up'&&!base.includes(id)?'up':'down'); }
+    for(const id of base){ roles.set(id,'focus'); }
+  }
+  return {nodes,roles,warn,mode,terms};
+}
+
+/* ---- canonical JSON (spec 01) ---- */
+function canonical(G){
+  const nodes=[...G.nodes.values()].filter(n=>n.origin!=='unresolved').sort((a,b)=>a.id<b.id?-1:1).map(n=>{
+    const L=G.loc.get(n.id);
+    return {id:n.id,kind:n.kind,name:n.name,parent:isField(n)?'view:'+n.view:null,
+      source_location:L?{file:L.file,start_line:L.start,end_line:L.end}:null,
+      attrs:{...(n.type?{type:n.type}:{}),...(n.pk?{primary_key:true}:{})},origin:n.origin||'defined'};
+  });
+  const edges=G.edges.map(e=>({source:e.s,target:e.t,kind:e.k,resolved:!e.unresolved}))
+    .sort((a,b)=>(a.source+a.kind+a.target)<(b.source+b.kind+b.target)?-1:1);
+  return {schema_version:1,tool_version:'0.1.0',project:{root:'.'},nodes,edges,diagnostics:G.diags};
+}
+function toMermaid(G,res){
+  const id=s=>s.replace(/[^A-Za-z0-9]/g,'_'), L=[ 'graph LR' ], used=new Set(), links=new Set();
+  const lab=n=>isField(n)?`${n.view}.${n.name}`:n.name;
+  const adjs=res.mode==='field'?[...G.fo.values()]:[...G.co.values()];
+  for(const arr of adjs) for(const {e} of arr){
+    if(!res.nodes.has(e.s)||!res.nodes.has(e.t)) continue;
+    used.add(e.s); used.add(e.t); links.add(`  ${id(e.t)} -->|${e.k}| ${id(e.s)}`);
+  }
+  for(const nid of res.nodes) used.add(nid);
+  for(const nid of [...used].sort()){ const n=G.nodes.get(nid); L.push(`  ${id(nid)}["${n.kind}: ${lab(n)}"]`); }
+  return L.concat([...links].sort()).join('\n');
+}
+
+/* ---- git diff engine (spec 04, v0.4) ---- */
+function diffGraphs(Gb,Gh){
+  const U={nodes:new Map(),edges:[],loc:new Map(),files:new Map(),diags:Gh.diags}, st=new Map();
+  const outKey=(G,id)=>(G.ao.get(id)||[]).map(x=>x.to+'|'+x.e.k).sort().join(',');
+  for(const [id,n] of Gh.nodes){
+    const bn=Gb.nodes.get(id);
+    if(n.origin==='unresolved'){
+      if(bn&&bn.origin!=='unresolved'){ U.nodes.set(id,{...bn,ghost:true}); st.set(id,'deleted'); } else U.nodes.set(id,{...n});
+      continue;
+    }
+    U.nodes.set(id,{...n});
+    if(!bn||bn.origin==='unresolved') st.set(id,'added');
+    else if(bn.sig!==n.sig||outKey(Gb,id)!==outKey(Gh,id)) st.set(id,'modified');
+  }
+  for(const [id,n] of Gb.nodes) if(!Gh.nodes.has(id)){ U.nodes.set(id,{...n,ghost:true}); st.set(id,'deleted'); }
+  for(const [id,s] of [...st]) if(s==='added'&&U.nodes.get(id).origin==='inherited') st.delete(id); // inherited copy of a new parent field: reached via impact instead
+  const bk=new Set(Gb.edges.map(e=>e.s+'|'+e.t+'|'+e.k)), hk=new Set(Gh.edges.map(e=>e.s+'|'+e.t+'|'+e.k));
+  for(const e of Gh.edges) U.edges.push({...e,status:bk.has(e.s+'|'+e.t+'|'+e.k)?'same':'added'});
+  for(const e of Gb.edges) if(!hk.has(e.s+'|'+e.t+'|'+e.k)) U.edges.push({...e,status:'deleted'});
+  for(const [id,n] of Gb.nodes) if(!U.nodes.has(id)) U.nodes.set(id,{...n,ghost:true});
+  for(const [id,l] of Gb.loc) if(!Gh.loc.has(id)) U.loc.set(id,l);
+  for(const [id,l] of Gh.loc) U.loc.set(id,l);
+  // impact: strongest severity wins (broken > value > may > exposure); `why` stores the previous hop
+  const inn=new Map(); for(const e of U.edges) if(e.status!=='deleted'){ if(!inn.has(e.t)) inn.set(e.t,[]); inn.get(e.t).push(e); }
+  const broken=U.edges.filter(e=>e.status!=='deleted'&&(st.get(e.t)==='deleted'||(e.unresolved&&e.status==='added'))&&Gh.nodes.has(e.s)&&st.get(e.s)!=='deleted');
+  const sev=new Map(), why=new Map(), maybe=[], inheritedNew=[];
+  const mark=(id,level,from,k)=>{ if(sev.has(id)) return false; sev.set(id,level); if(from&&!why.has(id)) why.set(id,{from,k}); return true; };
+  const spread=(seeds,level)=>{ const q=[...seeds]; while(q.length){ const id=q.shift();
+    for(const e of inn.get(id)||[]){
+      if(e.overridden||e.k==='joins') continue;                 // override cuts the chain; joins only expose
+      if(e.k==='extends'&&st.get(id)!=='modified') continue;    // definition itself unchanged
+      if(st.get(e.s)==='deleted'||sev.has(e.s)) continue;
+      if(e.k==='conditional_ref'&&level!=='may'){ maybe.push([e.s,id,e.k]); continue; }
+      if(st.has(e.s)&&level!=='broken') continue;               // already a changed node, spreads on its own
+      if(mark(e.s,level,id,e.k)) q.push(e.s);
+    } } };
+  for(const [id,s] of st) if(s==='modified'){ const n=U.nodes.get(id); if(n.inheritedFrom&&st.has(n.inheritedFrom)) why.set(id,{from:n.inheritedFrom,k:'extends'}); }
+  const bs=[]; for(const e of broken){ if(e.k==='conditional_ref') maybe.push([e.s,e.t,e.k]); else if(mark(e.s,'broken',e.t,e.k)) bs.push(e.s); }
+  spread(bs,'broken');
+  spread([...st].filter(([id,s])=>s==='modified'&&!sev.has(id)).map(([id])=>id),'value');
+  const ms=[]; for(const [id,from,k] of maybe) if(!st.has(id)&&mark(id,'may',from,k)) ms.push(id);
+  spread(ms,'may');
+  for(const [id,s] of st) if(s==='added') for(const e of inn.get(id)||[]) if(e.k==='extends'&&!e.overridden&&!st.has(e.s)) mark(e.s,'exposure',id,'extends');
+  const touched=new Set(), SR={broken:0,value:1,may:2,exposure:3};
+  const hit=[...new Set([...st.keys(),...sev.keys()])].filter(id=>isField(U.nodes.get(id))).sort((a,b)=>(st.has(a)?-1:SR[sev.get(a)])-(st.has(b)?-1:SR[sev.get(b)]));
+  for(const id of hit){ const c='view:'+U.nodes.get(id).view; if(st.has(id)) touched.add(c); if(U.nodes.has(c)&&!st.has(c)) mark(c,'exposure',id,'contains'); }
+  for(const n of U.nodes.values()) if(n.kind==='view'||n.kind==='pdt') if(sev.has(n.id)||st.has(n.id)) for(const e of inn.get(n.id)||[]) if(e.k==='joins'&&!st.has(e.s)) mark(e.s,'exposure',n.id,'joins');
+  const status=new Map(st); for(const id of sev.keys()) if(!status.has(id)) status.set(id,touched.has(id)?'touched':'impacted');
+  U.sev=sev; U.why=why;
+  U.pathTo=id=>{ const out=[{id}], seen=new Set([id]); let w; while((w=why.get(out[0].id))&&!seen.has(w.from)){ out[0].k=w.k; seen.add(w.from); out.unshift({id:w.from}); } return out; };
+  U.blast=id=>[...sev.keys(),...st.keys()].filter((x,i,a)=>x!==id&&a.indexOf(x)===i&&U.pathTo(x).some(h=>h.id===id));
+  U.status=status; U.broken=broken; U.overriddenSkip=U.edges.filter(e=>e.overridden&&e.k==='extends'&&st.get(e.t)&&st.get(e.t)!=='deleted');
+  return finalize(U);
+}
+const SEV_ORDER=['broken','value','may','exposure'];
+const SEV_LABEL={broken:'Broken',value:'Value changes',may:'May be impacted',exposure:'Exposure only'};
+const VERB={references:'used by',extends:'inherited by',derives_from:'feeds',conditional_ref:'used under a Liquid condition by',joins:'joined in',contains:'is in'};
+function diffSummary(U,base,head){
+  const by={added:[],modified:[],deleted:[],impacted:[]}, sev={broken:[],value:[],may:[],exposure:[]};
+  const lab=n=>isField(n)?`${n.view}.${n.name}`:n.name, srt=a=>a.sort((x,y)=>lab(x)<lab(y)?-1:1);
+  for(const [id,s] of U.status) if(s!=='touched') by[s].push(U.nodes.get(id));
+  for(const [id,v] of U.sev) if(U.status.get(id)==='impacted'||(v==='broken'&&U.status.get(id)!=='touched')) sev[v].push(U.nodes.get(id));
+  Object.values(by).forEach(srt); Object.values(sev).forEach(srt);
+  const dash=[...sev.broken,...sev.value,...sev.may].filter(n=>n.kind==='dashboard');
+  const path=n=>U.pathTo(n.id).map(h=>'`'+lab(U.nodes.get(h.id))+'`').join(' → ');
+  const L=[`## LookML impact: \`${base}\` → \`${head}\``,'',
+   `**Changed:** ${by.added.length} added, ${by.modified.length} modified, ${by.deleted.length} deleted`,
+   `**Impact:** ${sev.broken.length} broken, ${sev.value.length} value changes, ${sev.may.length} may be impacted, ${sev.exposure.length} exposure only`,
+   `**Dashboards affected:** ${dash.map(n=>'`'+n.name+'`').join(', ')||'none'}`,''];
+  for(const v of ['broken','value','may']) if(sev[v].length){ L.push(`### ${v==='broken'?'⚠️ ':''}${SEV_LABEL[v]}`,'| kind | node | why |','|---|---|---|');
+    for(const n of sev[v]) L.push(`| ${n.kind} | \`${lab(n)}\` | ${path(n)} |`); L.push(''); }
+  L.push('### Changed in this PR'); for(const k of ['added','modified','deleted']) for(const n of by[k]) L.push(`- ${k}: \`${lab(n)}\``);
+  if(U.overriddenSkip.length){ L.push('','### Not impacted (override stops the change)'); for(const e of U.overriddenSkip) L.push(`- \`${lab(U.nodes.get(e.s))}\` overrides \`${lab(U.nodes.get(e.t))}\``); }
+  L.push('',`<details><summary>${sev.exposure.length} exposure only</summary>`,'',...sev.exposure.map(n=>`- ${n.kind} \`${lab(n)}\``),'</details>');
+  return {by,sev,md:L.join('\n'),dash};
+}
+
+const GH=buildGraph(sampleProject('head')), GB=buildGraph(sampleProject('base')), GU=diffGraphs(GB,GH);
+/* ===== END ENGINE ===== */
+</script>
+
+<script>
+/* =====================================================================
+   UI  (simulated VS Code extension + CLI terminal)
+   ===================================================================== */
+const $=s=>document.querySelector(s), esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const COL={view:'#3794ff',pdt:'#c678dd',explore:'#e5c07b',table:'#7f848e',dashboard:'#56b6c2',datagroup:'#7f848e',dimension:'#9cdcfe',measure:'#f0883e',dimension_group:'#9cdcfe'};
+const ST={added:'#3fb950',modified:'#d29922',deleted:'#f85149',impacted:'#a371f7',touched:'#6e7681',broken:'#f85149',value:'#a371f7',may:'#b9a3e3',exposure:'#8b949e'};
+const SEV_SHORT={broken:'⚠ broken',value:'value',may:'maybe',exposure:'exposed'};
+// what to display for a node in diff mode: its change status, or its impact severity
+const dstat=id=>{ const s=GU.status.get(id), v=GU.sev.get(id); if(!s||s==='touched') return s; return v==='broken'?v:s==='impacted'?v:s; };
+const EC={references:'#8b949e',extends:'#c586c0',derives_from:'#4ec9b0',joins:'#569cd6',conditional_ref:'#ce9178'};
+const LET={view:'V',pdt:'P',explore:'E',table:'T',dashboard:'D',datagroup:'G',dimension:'d',measure:'m',dimension_group:'g'};
+
+const S={showLegend:false,showChg:window.innerWidth>=1700,mode:'explore',sel:'2+measure:orders.total_revenue+2',up:2,down:2,follow:true,cond:true,expanded:new Set(),
+  file:'views/base_orders.view.lkml',focus:'view:orders.measure:total_revenue',hl:null,side:'head',ctx:false,
+  pos:{},filt:{added:true,modified:true,deleted:true,broken:true,value:true,may:true,exposure:false},erd:'orders',btab:'terminal',selErr:'',selWarn:'',
+  cache:new Set(),dirty:new Set(),hist:[],hpos:0,term:[],bridge:[],tf:{x:0,y:0,k:1},scene:null,flashLine:null};
+const curG=()=>S.mode==='diff'?GU:GH;
+const codeG=()=>S.mode==='diff'&&S.side==='base'?GB:GH;
+
+/* ---------- bridge log (JSON-RPC, spec 03 §4) ---------- */
+function bridge(method,params,result){
+  S.bridge.push({t:new Date().toLocaleTimeString([], {hour12:false}),ms:(1+Math.random()*7).toFixed(1),method,params,result});
+  if(S.bridge.length>30) S.bridge.shift(); if(S.btab==='bridge') renderBottom();
+}
+
+/* ---------- helpers ---------- */
+const labOf=n=>isField(n)?`${n.view}.${n.name}`:n.name;
+function selectorFor(id,up,down){
+  const G=GH, n=G.nodes.get(id); if(!n) return '';
+  const kind=n.kind==='dimension_group'?'dimension':n.kind;
+  const ref=n.kind==='explore'?'sales:'+n.name:labOf(n);
+  const u=up===0?'':(up===Infinity?'+':up+'+'), d=down===0?'':(down===Infinity?'+':'+'+down);
+  return `${u}${kind}:${ref}${d}`;
+}
+function nodeAt(file,line){ // innermost block containing the cursor (graph/nodeAt)
+  let best=null,span=1e9;
+  for(const [id,L] of GH.loc){ if(L.file===file&&line>=L.start&&line<=L.end&&GH.nodes.has(id)){
+    const n=GH.nodes.get(id); if(n.origin==='inherited') continue; const s=L.end-L.start; if(s<span){span=s;best=id;} } }
+  return best;
+}
+function jumpTo(id,quiet){
+  const G=curG(); let L=G.loc.get(id)||GH.loc.get(id)||GB.loc.get(id); if(!L) return;
+  let f=L.file; S.side=(S.mode==='diff'&&GU.status.get(id)==='deleted')?'base':(S.mode==='diff'?'head':'head');
+  const lines=codeG().files.get(f); if(!lines) { S.side='head'; }
+  if(S.mode==='diff'&&S.side==='base'){ const bl=GB.loc.get(id); if(bl) L=bl; }
+  S.file=L.file; S.flashLine=L.start; renderEditor(); bridge('graph/location',{nodeId:id},{file:L.file,startLine:L.start,endLine:L.end});
+  const el=document.getElementById('L'+L.start); if(el) el.scrollIntoView({block:'center'});
+}
+
+/* =================== EDITOR =================== */
+function hlLine(t){
+  const rx=/(\$\{[^}]*\})|(;;)|(\{%.*?%\}|\{\{.*?\}\})|("[^"]*")|(\b(?:yes|no)\b)|^(\s*(?:- )?)([a-z_]+)(?=:)/g;
+  const BL=/^(view|explore|dimension|dimension_group|measure|join|dashboard|datagroup)$/;
+  let out='',last=0,m; while((m=rx.exec(t))){ out+=esc(t.slice(last,m.index)); last=m.index+m[0].length;
+    if(m[1]) out+=`<span class="r">${esc(m[1])}</span>`; else if(m[2]) out+=`<span class="t">;;</span>`;
+    else if(m[3]) out+=`<span class="c">${esc(m[3])}</span>`; else if(m[4]) out+=`<span class="s">${esc(m[4])}</span>`;
+    else if(m[5]) out+=`<span class="v">${m[5]}</span>`; else out+=esc(m[6])+`<span class="${BL.test(m[7])?'b':'k'}">${m[7]}</span>`;
+    if(m[0].length===0) rx.lastIndex++; }
+  return out+esc(t.slice(last));
+}
+function lensFor(id){
+  const G=GH,n=G.nodes.get(id); if(!n||n.origin==='inherited') return '';
+  const fm=isField(n), up=trav(fm?G.fo:G.co,[id],Infinity,()=>true).size-1, dn=trav(fm?G.fi:G.ci,[id],Infinity,()=>true).size-1;
+  let extra=''; if(S.mode==='diff'){ const s=dstat(id); if(s) extra=`<span class="st" style="color:${ST[s]}">${s==='touched'?'contains changes':(SEV_LABEL[s]||s).toLowerCase()}</span> · `; }
+  return `<div class="lens" data-lens="${id}">${extra}<span class="up">↑ ${up} upstream</span> · <span class="dn">↓ ${dn} downstream</span> · <span class="l">show lineage</span></div>`;
+}
+function renderEditor(){
+  const G=codeG(), files=[...G.files.keys()];
+  $('#etools').innerHTML=`<span style="color:var(--dim)">EXPLORER</span><span style="flex:1"></span>`+
+    (S.mode==='diff'?`<span class="seg"><button data-side="head" class="${S.side==='head'?'on':''}">HEAD (PR)</button><button data-side="base" class="${S.side==='base'?'on':''}">BASE (origin/main)</button></span>`:
+     `<label><input type="checkbox" id="follow" ${S.follow?'checked':''}> follow cursor</label>`);
+  $('#filetabs').innerHTML=files.map(f=>`<div data-file="${f}" class="${f===S.file?'on':''}">${f.split('/').pop()}</div>`).join('');
+  if(!G.files.has(S.file)) S.file=files[0];
+  const lines=G.files.get(S.file), startsAt=new Map();
+  for(const [id,L] of G.loc){ if(L.file!==S.file) continue; const n=G.nodes.get(id); if(!n||n.origin==='inherited') continue;
+    if(!['view','pdt','explore','measure','dimension','dimension_group','dashboard'].includes(n.kind)) continue; startsAt.set(L.start,id); }
+  const gut=new Map(); // diff gutter
+  if(S.mode==='diff'){ for(const [id,s] of GU.status){ const L=(S.side==='base'?GB:GH).loc.get(id); if(!L||L.file!==S.file) continue;
+    const n=GU.nodes.get(id); if(!isField(n)&&n.kind!=='dashboard'&&n.kind!=='explore') continue; if(n.origin==='inherited') continue;
+    const want=S.side==='base'?s==='deleted'||s==='modified':s==='added'||s==='modified'; if(!want) continue;
+    for(let i=L.start;i<=L.end;i++) gut.set(i,s==='added'?'add':s==='deleted'?'del':'mod'); } }
+  const hot=new Set(), fL=(curG().loc.get(S.focus)||codeG().loc.get(S.focus));
+  if(fL&&fL.file===S.file) for(let i=fL.start;i<=fL.end;i++) hot.add(i);
+  let html='';
+  lines.forEach((t,i)=>{ const n=i+1;
+    if(S.mode!=='diff'||S.side==='head'){ if(startsAt.has(n)) html+=lensFor(startsAt.get(n)); }
+    html+=`<div class="ln ${hot.has(n)?'hot':''} ${S.flashLine===n?'flash':''}" id="L${n}" data-line="${n}"><span class="g ${gut.get(n)||''}"></span><span class="n">${n}</span><span>${hlLine(t)||' '}</span></div>`; });
+  $('#code').innerHTML=html; S.flashLine=null;
+}
+
+/* =================== GRAPH SCENE =================== */
+function sceneFromSel(G,res){
+  const cards=new Map(), sel=res.nodes;
+  const card=cid=>{ if(!cards.has(cid)){ const n=G.nodes.get(cid); cards.set(cid,{id:cid,n,rows:[],inSel:sel.has(cid)}); } return cards.get(cid); };
+  for(const id of sel){ const n=G.nodes.get(id); if(!n) continue; if(isField(n)) card(G.contOf(id)).rows.push(id); else card(id).inSel=true; }
+  for(const c of cards.values()) if(S.expanded.has(c.id)&&(c.n.kind==='view'||c.n.kind==='pdt')) c.rows=G.fieldsOf(c.id).map(n=>n.id);
+  return finishScene(G,cards,res.roles,null);
+}
+function sceneFromDiff(){
+  const G=GU, st=GU.status, cards=new Map(), keep=new Set(), ctxIds=new Set();
+  for(const [id,s] of st){ if(s==='touched') continue; if(!S.filt[dstat(id)]) continue; keep.add(id); }
+  if(S.ctx) for(const id of [...keep]) for(const m of [G.ao,G.ai]) for(const {to} of m.get(id)||[]) if(!keep.has(to)&&G.nodes.get(to)&&G.nodes.get(to).origin!=='unresolved'){ ctxIds.add(to); }
+  const all=new Set([...keep,...ctxIds]);
+  const card=cid=>{ if(!cards.has(cid)) cards.set(cid,{id:cid,n:G.nodes.get(cid),rows:[],inSel:all.has(cid)&&!isField(G.nodes.get(cid))}); return cards.get(cid); };
+  for(const id of all){ const n=G.nodes.get(id); if(!n) continue; if(isField(n)) card(G.contOf(id)).rows.push(id); else card(id); }
+  for(const c of cards.values()) if(S.expanded.has(c.id)&&(c.n.kind==='view'||c.n.kind==='pdt')) c.rows=G.fieldsOf(c.id).map(n=>n.id);
+  for(const c of cards.values()) c.inSel=c.inSel&&c.rows.length===0;
+  const roles=new Map(); for(const id of ctxIds) roles.set(id,'ctx');
+  return finishScene(G,cards,roles,st);
+}
+function sceneERD(){
+  const G=GH, ex=G.nodes.get('model:sales.explore:'+S.erd), cards=new Map(), links=[], layer=new Map();
+  const keyRows=vn=>{ const keys=new Set(); for(const f of G.fieldsOf('view:'+vn)) if(f.pk) keys.add(f.id);
+    for(const j of ex.joins) for(const m of j.on.matchAll(/\$\{([^.}]+)\.([^}]+)\}/g)) if(m[1]===vn){ const f=G.nodes.get(`view:${vn}.dimension:${m[2]}`); if(f) keys.add(f.id); }
+    return [...keys]; };
+  const add=(vn,l)=>{ const id='view:'+vn; if(!cards.has(id)){ cards.set(id,{id,n:G.nodes.get(id),rows:keyRows(vn),inSel:false,erd:true}); layer.set(id,l);} };
+  add(ex.baseView,0);
+  for(const j of ex.joins){ const others=[...j.on.matchAll(/\$\{([^.}]+)\./g)].map(m=>m[1]).filter(v=>v!==j.name);
+    const left=others[0]||ex.baseView; add(left,layer.get('view:'+left)??0); add(j.name,(layer.get('view:'+left)??0)+1);
+    const [lc,rc]={many_to_one:['N','1'],one_to_many:['1','N'],one_to_one:['1','1'],many_to_many:['N','N']}[j.rel];
+    const fa=[...j.on.matchAll(/\$\{([^.}]+)\.([^}]+)\}/g)];
+    const a=fa.find(m=>m[1]===left), b=fa.find(m=>m[1]===j.name);
+    links.push({a:{card:'view:'+left,row:a?`view:${left}.dimension:${a[2]}`:null},b:{card:'view:'+j.name,row:b?`view:${j.name}.dimension:${b[2]}`:null},
+      k:'joins',label:j.rel,lc,rc,join:j.name,on:j.on}); }
+  const sc=finishScene(G,cards,new Map(),null,links); sc.layerFixed=layer; sc.erd=true; sc.gapx=190; return sc;
+}
+function finishScene(G,cards,roles,st,fixedLinks){
+  const anchor=id=>{ const n=G.nodes.get(id); if(!n) return null;
+    if(isField(n)){ const c=cards.get(G.contOf(id)); if(!c) return null; if(c.rows.includes(id)) return {card:c.id,row:id}; return c.inSel?{card:c.id,row:null}:null; }
+    return cards.has(id)?{card:id,row:null}:null; };
+  let links=fixedLinks;
+  if(!links){ const best=new Map(), pri={extends:5,derives_from:4,joins:3,references:2,conditional_ref:1};
+    for(const e of G.edges){ if(!S.cond&&e.k==='conditional_ref') continue; if(e.status==='deleted') continue;
+      const a=anchor(e.s), b=anchor(e.t); if(!a||!b) continue; if(a.card===b.card&&!(a.row&&b.row)) continue;
+      const ns=G.nodes.get(e.s), nt=G.nodes.get(e.t); if(!isField(ns)&&!isField(nt)){ if(!(cards.get(a.card).inSel&&cards.get(b.card).inSel)) continue; }
+      const key=a.card+'/'+(a.row||'')+'>'+b.card+'/'+(b.row||'');
+      const all=best.has(key)?best.get(key).all:[]; all.push(e);
+      if(!best.has(key)||pri[e.k]>pri[best.get(key).k]) best.set(key,{all,a,b,k:e.k,status:e.status,unres:e.unresolved,s:e.s,t:e.t,overridden:e.overridden}); }
+    links=[...best.values()]; }
+  return {cards:[...cards.values()],links,roles,st,G};
+}
+
+/* ---------- layout ---------- */
+const CW=212,HH=36,RH=22,GAPX=72,GAPY=22;
+function layout(sc){
+  const cs=sc.cards; for(const c of cs){ c.w=CW; c.h=HH+(c.rows.length?c.rows.length*RH+8:0); }
+  const layer=new Map(); cs.forEach(c=>layer.set(c.id,sc.layerFixed?(sc.layerFixed.get(c.id)||0):0));
+  if(!sc.layerFixed){ for(let it=0; it<cs.length+1; it++){ let ch=false;
+    for(const l of sc.links){ if(l.a.card===l.b.card) continue; if(layer.get(l.a.card)<layer.get(l.b.card)+1){ layer.set(l.a.card,layer.get(l.b.card)+1); ch=true; } }
+    if(!ch) break; } }
+  const cols=new Map(); for(const c of cs){ const l=layer.get(c.id); if(!cols.has(l)) cols.set(l,[]); cols.get(l).push(c); }
+  const ks=[...cols.keys()].sort((a,b)=>a-b);
+  for(const k of ks) cols.get(k).sort((a,b)=>(a.n.kind+a.n.name)<(b.n.kind+b.n.name)?-1:1);
+  const idx=new Map(); const reindex=()=>{ for(const k of ks) cols.get(k).forEach((c,i)=>idx.set(c.id,i)); }; reindex();
+  for(let pass=0; pass<4; pass++){ for(const k of (pass%2?[...ks].reverse():ks)){
+    cols.get(k).forEach(c=>{ const nb=[]; for(const l of sc.links){ if(l.a.card===c.id&&l.b.card!==c.id) nb.push(idx.get(l.b.card)); if(l.b.card===c.id&&l.a.card!==c.id) nb.push(idx.get(l.a.card)); }
+      c._bc=nb.length?nb.reduce((x,y)=>x+y,0)/nb.length:idx.get(c.id); });
+    cols.get(k).sort((a,b)=>a._bc-b._bc); reindex(); } }
+  let maxH=0; const colH=new Map(); for(const k of ks){ const h=cols.get(k).reduce((s,c)=>s+c.h+GAPY,-GAPY); colH.set(k,h); maxH=Math.max(maxH,h); }
+  for(const k of ks){ let y=(maxH-colH.get(k))/2; for(const c of cols.get(k)){ c.x=(k-ks[0])*(CW+(sc.gapx||GAPX)); c.y=y; y+=c.h+GAPY; } }
+  sc.w=(ks.length?ks[ks.length-1]-ks[0]+1:1)*(CW+(sc.gapx||GAPX))-(sc.gapx||GAPX); sc.h=maxH; sc.byId=new Map(cs.map(c=>[c.id,c]));
+  const mv=S.pos[posKey()]; if(mv) for(const c of cs) if(mv[c.id]){ c.x=mv[c.id].x; c.y=mv[c.id].y; }
+  bounds(sc);
+}
+// manual positions live in memory only, per view (mode + selector); never written to the repo
+const posKey=()=>S.mode==='explore'?'explore|'+S.sel:S.mode==='erd'?'erd|'+S.erd:'diff';
+function bounds(sc){ const cs=sc.cards; if(!cs.length){ sc.x0=sc.y0=0; return; }
+  sc.x0=Math.min(...cs.map(c=>c.x)); sc.y0=Math.min(...cs.map(c=>c.y));
+  sc.w=Math.max(...cs.map(c=>c.x+CW))-sc.x0; sc.h=Math.max(...cs.map(c=>c.y+c.h))-sc.y0; }
+const ay=(sc,a)=>{ const c=sc.byId.get(a.card); if(!a.row) return c.y+HH/2; const i=c.rows.indexOf(a.row); return i<0?c.y+HH/2:c.y+HH+4+i*RH+RH/2; };
+
+/* ---------- SVG drawing ---------- */
+function drawScene(sc,fit){
+  const G=sc.G, hl=S.hl, parts=[], defs=[];
+  for(const [k,c] of Object.entries(EC)) defs.push(`<marker id="ar-${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="${c}"/></marker>`);
+  for(const [k,c] of Object.entries(ST)) defs.push(`<marker id="ar-s${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="${c}"/></marker>`);
+  const dim=(ids)=>hl&&!ids.some(i=>hl.has(i));
+  // links
+  sc.links.forEach((l,i)=>{
+    const A=sc.byId.get(l.a.card), B=sc.byId.get(l.b.card); if(!A||!B) return;
+    let d,x1,x2,y1=ay(sc,l.b),y2=ay(sc,l.a);
+    if(l.a.card===l.b.card){ x1=A.x; d=`M${x1},${y1} C${x1-40},${y1} ${x1-40},${y2} ${x1},${y2}`; }
+    else if(sc.erd){ const left=A.x<B.x?A:B, right=A.x<B.x?B:A, la=A.x<B.x?l.a:l.b, ra=A.x<B.x?l.b:l.a;
+      x1=left.x+CW; x2=right.x; y1=ay(sc,la); y2=ay(sc,ra); const dx=Math.max(40,(x2-x1)/2); d=`M${x1},${y1} C${x1+dx},${y1} ${x2-dx},${y2} ${x2},${y2}`; l.mid=[(x1+x2)/2,(y1+y2)/2]; l.ends=[[x1,y1],[x2,y2],A.x<B.x]; }
+    else { x1=B.x+CW; x2=A.x; const dx=Math.max(40,Math.abs(x2-x1)/2); d=`M${x1},${y1} C${x1+dx},${y1} ${x2-dx},${y2} ${x2},${y2}`; }
+    let col=EC[l.k]||'#8b949e', mk='ar-'+l.k, w=1.4, dash=l.k==='extends'?'6 4':l.k==='derives_from'?'2 4':l.k==='conditional_ref'?'3 3':'';
+    if(l.status==='added'){ col=ST.added; mk='ar-sadded'; w=2; } if(l.unres||l.status==='deleted'){ col=ST.deleted; mk='ar-sdeleted'; dash='4 3'; w=2; }
+    if(S.mode==='diff'&&l.overridden){ col='#6e7681'; dash='1 5'; }
+    const picked=linkOn()===l, on=!hl||(linkOn()?picked:l.s?hl.has(l.s)&&hl.has(l.t):!dim([l.a.row,l.b.row,l.a.card,l.b.card].filter(Boolean))), faded=on?'1':'.12'; if(hl&&on) w+=.8; if(picked) w=3;
+    parts.push(`<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" stroke-dasharray="${dash}" ${sc.erd?'':`marker-end="url(#${mk})"`} opacity="${faded}" data-link="${i}" style="${sc.erd?'cursor:pointer':''}"/>`);
+    if(!sc.erd) parts.push(`<path class="hit" d="${d}" fill="none" stroke="transparent" stroke-width="12" data-link="${i}"><title>${esc(linkTitle(l))}</title></path>`);
+    if(picked){ const n=d.match(/-?[\d.]+(?:e-?\d+)?/g).map(Number), c0=[n[0],n[1]], c1=n.slice(-2);
+      for(const [x,y] of [c0,c1]) parts.push(`<circle cx="${x}" cy="${y}" r="5" fill="${col}" stroke="#fff" stroke-width="1.5"/>`); }
+    if(sc.erd&&l.ends){ const [[ex1,ey1],[ex2,ey2],fw]=l.ends, lc=fw?l.lc:l.rc, rc=fw?l.rc:l.lc;
+      parts.push(`<path d="${d}" fill="none" stroke="transparent" stroke-width="14" data-link="${i}" style="cursor:pointer"/>`,
+        `<text x="${ex1+10}" y="${ey1-6}" fill="#e5c07b" font-size="12" font-weight="700">${lc}</text><text x="${ex2-16}" y="${ey2-6}" fill="#e5c07b" font-size="12" font-weight="700">${rc}</text>`,
+        `<rect x="${l.mid[0]-46}" y="${l.mid[1]-10}" width="92" height="17" rx="8" fill="#252526" stroke="#3c3c3c" data-link="${i}" style="cursor:pointer"/><text x="${l.mid[0]}" y="${l.mid[1]+3}" fill="#9cdcfe" font-size="10.5" text-anchor="middle" data-link="${i}" style="cursor:pointer">${l.label}</text>`); }
+  });
+  // cards
+  for(const c of sc.cards){
+    const n=c.n, raw=sc.st&&dstat(c.id), box=n.kind==='view'||n.kind==='pdt';
+    const quiet=raw==='touched'||(raw==='exposure'&&box), st=quiet?null:raw, role=sc.roles.get(c.id), kc=COL[n.kind]||'#888';
+    const stroke=st?ST[st]:role==='focus'?'#fff':'#4a4a4a';
+    const op=(hl&&!hl.has(c.id)&&!c.rows.some(r=>hl.has(r)))||role==='ctx'?.35:1;
+    const expandable=(n.kind==='view'||n.kind==='pdt')&&!sc.erd;
+    const sub=n.kind==='pdt'?'PDT · native derived table':n.kind==='view'?(n.file&&/orders/.test(n.file)&&false?'':(GH.nodes.get(n.id)&&'view')):n.kind;
+    const fcount=expandable?G.fieldsOf(c.id).length:0;
+    let touchedTag=''; if(quiet) touchedTag=`<text x="${CW-10}" y="14" text-anchor="end" fill="#8b949e" font-size="9.5">${raw==='touched'?'contains changes':'contains impact'}</text>`;
+    let body=`<g class="card" data-card="${c.id}" opacity="${op}" transform="translate(${c.x},${c.y})">
+      <rect width="${CW}" height="${c.h}" rx="6" fill="#252526" stroke="${stroke}" stroke-width="${st||role==='focus'?1.8:1}"/>
+      <g class="hd" data-node="${c.id}"><rect x="5" width="${CW-5}" height="${HH}" fill="transparent"/>
+      <text x="14" y="15" fill="${kc}" font-size="9.5" font-weight="700" letter-spacing=".5">${n.kind.toUpperCase()}${n.ghost?' · DELETED':''}</text>
+      <text x="14" y="29" fill="#e6e6e6" font-size="12.5" font-weight="600">${esc(n.name.length>26?n.name.slice(0,25)+'…':n.name)}</text>
+      ${st?`<text x="${CW-10}" y="14" text-anchor="end" fill="${ST[st]}" font-size="9.5" font-weight="700">${(SEV_LABEL[st]||st)}</text>`:touchedTag}
+      </g>`;
+    if(expandable&&!c.rows.length) body+=`<text x="${CW-10}" y="29" text-anchor="end" fill="#8b949e" font-size="10.5" data-toggle="${c.id}" style="cursor:pointer">${fcount} fields ▸</text>`;
+    if(expandable&&c.rows.length&&S.expanded.has(c.id)) body+=`<text x="${CW-10}" y="29" text-anchor="end" fill="#8b949e" font-size="10.5" data-toggle="${c.id}" style="cursor:pointer">collapse ▾</text>`;
+    if(expandable&&c.rows.length&&!S.expanded.has(c.id)&&fcount>c.rows.length) body+=`<text x="${CW-10}" y="29" text-anchor="end" fill="#8b949e" font-size="10.5" data-toggle="${c.id}" style="cursor:pointer">+${fcount-c.rows.length} more ▸</text>`;
+    c.rows.forEach((rid,i)=>{ const f=G.nodes.get(rid), y=HH+4+i*RH, rs=sc.st&&dstat(rid), rr=sc.roles.get(rid);
+      const bg=rr==='focus'?'#ffffff22':rr==='up'?'#3794ff26':rr==='down'?'#f0883e26':'transparent';
+      const rdim=hl&&!hl.has(rid)?.3:1;
+      body+=`<g data-node="${rid}" opacity="${rdim}" style="cursor:pointer"><rect x="4" y="${y}" width="${CW-8}" height="${RH-2}" rx="3" fill="${bg}"/>
+        ${rs&&rs!=='touched'?`<rect x="4" y="${y}" width="3" height="${RH-2}" fill="${ST[rs]}"/>`:''}
+        <text x="14" y="${y+14}" fill="${f.origin==='unresolved'||f.ghost?'#f85149':'#d4d4d4'}" font-size="11.5" ${f.ghost?'text-decoration="line-through"':''}>${f.origin==='inherited'?'<tspan fill="#c586c0">↳ </tspan>':''}${f.pk?'<tspan fill="#e5c07b">🔑 </tspan>':''}<title>${esc(f.view+'.'+f.name)}</title>${esc(shortName(f.name,(rs&&rs!=='touched')||U_broken(f.id)||f.origin==='unresolved'?15:24))}</text>
+        <text x="${CW-10}" y="${y+14}" text-anchor="end" fill="${COL[f.kind]}" font-size="10">${f.kind==='measure'?'Σ ':''}${f.type||''}${f.kind==='dimension_group'?' group':''}</text>
+        ${U_broken(f.id)?`<text x="${CW-62}" y="${y+14}" text-anchor="end" fill="#f85149" font-size="9.5" font-weight="700">⚠ broken</text>`
+          :f.origin==='unresolved'?`<text x="${CW-62}" y="${y+14}" text-anchor="end" fill="#f85149" font-size="9.5">⚠ unresolved</text>`
+          :rs&&rs!=='touched'?`<text x="${CW-62}" y="${y+14}" text-anchor="end" fill="${ST[rs]}" font-size="9.5">${SEV_SHORT[rs]||rs}</text>`:''}</g>`; });
+    body+='</g>'; parts.push(body);
+  }
+  $('#svg').innerHTML=`<defs>${defs.join('')}</defs><g id="vp">${parts.join('')}</g>`;
+  if(fit) fitView(sc); applyTf();
+}
+const linkOn=()=>S.link&&S.hl===S.link.set?S.link.l:null;
+const linkTitle=l=>{ const G=curG(), f=x=>labOf(G.nodes.get(x)); return l.all.length>1?`${l.all.length} links: ${f(l.b.card)} → ${f(l.a.card)}`:`${f(l.t)} → ${VERB[l.k]} ${f(l.s)}`; };
+function selectLink(l){
+  const G=curG(), nm=x=>`<a data-node="${x}">${esc(labOf(G.nodes.get(x)))}</a>`, set=new Set([l.a.row||l.a.card,l.b.row||l.b.card,l.a.card,l.b.card]);
+  S.link={l,set}; S.hl=set;
+  if(S.mode==='erd'){ drawScene(S.scene,false); jumpTo(`model:sales.explore:${S.erd}.join:${l.join}`);
+    renderInfo(`<b>join: ${l.join}</b>: ${esc(labOf(G.nodes.get(l.a.row||l.a.card)))} ↔ ${esc(labOf(G.nodes.get(l.b.row||l.b.card)))} · relationship <b>${l.label}</b> · sql_on <code>${esc(l.on)}</code>`); return; }
+  S.focus=l.s; drawScene(S.scene,false);
+  const join=`${l.s}.join:${labOf(G.nodes.get(l.t))}`; jumpTo(l.k==='joins'&&G.loc.has(join)?join:l.s);
+  const line=e=>`${nm(e.t)} <span style="color:var(--dim)">→ ${VERB[e.k]} →</span> ${nm(e.s)} <code style="color:${EC[e.k]}">${e.k}</code>`;
+  let t=l.all.length>1?`<b>${l.all.length} links behind this arrow</b> (expand the boxes to see each one)<br>${l.all.slice(0,4).map(line).join(' · ')}${l.all.length>4?` · and ${l.all.length-4} more`:''}`:`<b>Start → end:</b> ${line(l)}`;
+  if(S.mode==='diff'&&l.all.length===1){ const w=GU.why.get(l.s), from=dstat(l.t), to=dstat(l.s);
+    t+='<br>'+(l.overridden?'The change stops here: the end field defines its own <code>sql</code>.'
+      :from==='deleted'?`<b style="color:${ST.broken}">Broken:</b> the start was deleted, but the end still uses it.`
+      :w&&w.from===l.t?`This arrow carries the change. Result at the end: <b style="color:${ST[to]}">${SEV_LABEL[to]||to}</b>.`
+      :l.k==='extends'&&from!=='modified'&&from!=='added'?'No change travels through this arrow: the inherited definition itself did not change.'
+      :from&&to?'Both ends are affected, but the shortest why-path to the end uses another arrow.':'No change travels through this arrow.'); }
+  renderInfo(t);
+}
+const shortName=(t,max)=>t.length>max?t.slice(0,max-1)+'…':t;
+const U_broken=id=>S.mode==='diff'&&GU.broken.some(e=>e.s===id);
+function fitView(sc,force){
+  const r=$('#svg').getBoundingClientRect(), pad=40, off=(S.mode==='diff'&&S.showChg)?244:0, avW=r.width-off;
+  let k=Math.min(1,(avW-pad*2)/Math.max(1,sc.w),(r.height-pad*2)/Math.max(1,sc.h));
+  if(!force) k=Math.max(k,.62);               // keep text readable; use Fit button for a full overview
+  k=Math.max(.2,k); const w=sc.w*k;
+  S.tf={k,x:off+(w+pad*2>avW?pad:(avW-w)/2)-sc.x0*k,y:Math.max(pad/2,(r.height-sc.h*k)/2)-sc.y0*k};
+}
+function centerOn(id){ const c=S.scene.byId.get(S.scene.byId.has(id)?id:S.scene.G.contOf(id)); if(!c) return false;
+  const r=$('#svg').getBoundingClientRect(), off=(S.mode==='diff'&&S.showChg)?244:0;
+  S.tf.x=off+(r.width-off)/2-(c.x+CW/2)*S.tf.k; S.tf.y=r.height/2-(c.y+c.h/2)*S.tf.k; applyTf(); return true; }
+function applyTf(){ const vp=$('#vp'); if(vp) vp.setAttribute('transform',`translate(${S.tf.x},${S.tf.y}) scale(${S.tf.k})`); }
+
+/* =================== TOOLBAR / LEGEND / INFO =================== */
+function stepper(id,val){ const opts=[0,1,2,3,Infinity]; return `<span class="seg" id="${id}">${opts.map(o=>`<button data-v="${o}" class="${o===val?'on':''}">${o===Infinity?'∞':o}</button>`).join('')}</span>`; }
+function renderToolbar(){
+  const tabs=`<span class="seg">${[['explore','Explore (DAG)'],['erd','ERD / Joins'],['diff','Git Impact Diff']].map(([m,l])=>`<button data-mode="${m}" class="${S.mode===m?'on':''}">${l}</button>`).join('')}</span>`;
+  let h=tabs;
+  if(S.mode==='explore') h+=`<span class="grp">↑ up ${stepper('upS',S.up)}</span><span class="grp">↓ down ${stepper('dnS',S.down)}</span>
+    <input type="text" id="sel" value="${esc(S.sel)}" spellcheck="false" title="dbt-style selector. Enter to run"><label title="Draw dotted links that only apply under a Liquid condition"><input type="checkbox" id="condchk" ${S.cond?'checked':''}> Liquid links</label>
+    <button id="fit">Fit</button><button id="expall">Expand all</button>`;
+  if(S.mode==='erd') h+=`<span class="grp">explore:<select id="erdsel" style="background:#1b1b1c;color:#ccc;border:1px solid #3c3c3c;border-radius:4px;padding:3px">${GH.edges.length&&[...GH.nodes.values()].filter(n=>n.kind==='explore'&&n.joins.length).map(n=>`<option ${n.name===S.erd?'selected':''}>${n.name}</option>`).join('')}</select></span><button id="fit">Fit</button>`;
+  if(S.mode==='diff') h+=`<span class="grp"><b>base</b> origin/main → <b>head</b> HEAD</span><label title="Also draw unchanged nodes directly connected to a change (dimmed)"><input type="checkbox" id="ctxchk" ${S.ctx?'checked':''}> unchanged neighbors</label><label title="Also draw explores and views that contain an affected field but whose own numbers do not change"><input type="checkbox" data-filt="exposure" ${S.filt.exposure?'checked':''}> exposure only</label><label title="Draw dotted links that only apply under a Liquid condition"><input type="checkbox" id="condchk" ${S.cond?'checked':''}> Liquid links</label><button id="fit">Fit</button><button id="expall">Expand all</button><button id="chgtog" class="${S.showChg?'on':''}">Changes list</button>`;
+  if(S.pos[posKey()]) h+=`<button id="resetpos" title="Discard the positions you dragged">Reset layout</button>`;
+  $('#toolbar').innerHTML=h;
+}
+function renderLegend(){
+  let h='';
+  if(S.mode==='diff') h+=Object.entries({added:'added',modified:'modified',deleted:'deleted / broken',value:'value changes',may:'may be impacted (Liquid)',exposure:'exposure only'}).map(([k,l])=>`<div><u style="background:${ST[k]}"></u>${l}</div>`).join('');
+  else if(S.mode==='explore') h+=`<div><u style="background:#fff"></u>focus</div><div><u style="background:var(--up)"></u>upstream (depends on)</div><div><u style="background:var(--down)"></u>downstream (impacted by)</div>`;
+  h+=Object.entries({references:'references',extends:'extends (↳ inherited)',derives_from:'derives_from',joins:'joins',conditional_ref:'conditional_ref'}).filter(([k])=>S.mode!=='erd'||k==='joins').map(([k,l])=>`<div><i style="border-color:${EC[k]};border-top-style:${k==='extends'?'dashed':k==='derives_from'||k==='conditional_ref'?'dotted':'solid'}"></i>${l}</div>`).join('');
+  if(S.mode!=='erd') h+=`<div style="color:var(--dim)">arrows = data flow (dependency → dependent)</div>`;
+  $('#legend').innerHTML=`<button id="legtog" title="Show or hide the colour key">Legend ${S.showLegend?'▾':'▸'}</button>`+(S.showLegend?h:'');
+}
+function renderInfo(extra){
+  let t='';
+  if(extra) t=extra;
+  else if(S.mode==='explore') t=S.selErr?`<span class="err">✖ ${esc(S.selErr)}</span>`:`<b>${S.scene?S.scene.cards.length:0}</b> cards · <b>${S.scene?S.scene.cards.reduce((a,c)=>a+c.rows.length,0):0}</b> field rows shown${S.selWarn?` · <span class="warn">${esc(S.selWarn)}</span>`:''} — click a box or field: jump to code · click an arrow: see its start and end · double-click: re-focus here · drag a box to move it · drag the background to pan · scroll to zoom`;
+  else if(S.mode==='erd') t=`Explore <b>${S.erd}</b>: boxes are views, lines are joins with <b>relationship</b> (N/1 = many/one side). Click a line to see <b>sql_on</b> and jump to the join block.`;
+  else { const {sev,dash}=diffSummary(GU,'','');
+    t=`<b>Summary:</b> <span style="color:${ST.broken}">${sev.broken.length} broken</span> · ${sev.value.length} value changes · ${sev.may.length} may be impacted · ${sev.exposure.length} exposure only · dashboards affected: ${dash.map(n=>`<a data-node="${n.id}">${n.name}</a>`).join(', ')||'none'}<br>Click any item to see why it is impacted, or an arrow to see its two ends. Drag boxes to rearrange, drag the background to pan, scroll to zoom.`; }
+  $('#infobar').innerHTML=t;
+}
+function whyHtml(id){
+  const n=GU.nodes.get(id), s=dstat(id), nm=i=>`<a data-node="${i}">${esc(labOf(GU.nodes.get(i)))}</a>`;
+  const ov=GU.overriddenSkip.find(e=>e.s===id);
+  if(ov&&!s) return `<b>${esc(labOf(n))}</b>: not impacted. It defines its own <code>sql</code>, so the change to ${nm(ov.t)} stops here.`;
+  if(!s) return `<b>${esc(labOf(n))}</b>: unchanged and not impacted.`;
+  const p=GU.pathTo(id), chain=p.map((h,i)=>(i?` <span style="color:var(--dim)">→ ${VERB[h.k]||''}</span> `:'')+nm(h.id)).join('');
+  const head=s==='touched'?'contains changes':(SEV_LABEL[s]||s), col=ST[s];
+  const root=GU.status.get(p[0].id), blast=GU.blast(id).filter(x=>GU.sev.get(x)!=='exposure').length;
+  const what={broken:'this will error when queried',value:'same field, different numbers',may:'only when a Liquid condition is met',exposure:'contains or inherits an affected field; its own numbers do not change'}[s];
+  return `<b>${esc(labOf(n))}</b>: <b style="color:${col}">${head}</b>${what?` (${what})`:''}${blast?` · affects ${blast} other node${blast>1?'s':''}`:''}`+(p.length>1?`<br>Why: ${chain} <span style="color:var(--dim)">(starts with a ${root||'changed'} field)</span>`:'');
+}
+function selectDiff(id){
+  const s=dstat(id); if(s&&S.filt[s]===false){ S.filt[s]=true; renderGraph(true); }
+  S.focus=id; S.hl=s?new Set([...GU.pathTo(id).map(h=>h.id),...(GU.sev.get(id)==='exposure'?[]:GU.blast(id))]):null;
+  for(const x of [...(S.hl||[])]) if(isField(GU.nodes.get(x))===false&&!S.scene.byId.has(x)) S.hl.delete(x);
+  drawScene(S.scene,false); jumpTo(id); renderInfo(whyHtml(id));
+}
+function renderChanges(){
+  const el=$('#changes'); if(S.mode!=='diff'||!S.showChg){ el.style.display='none'; return; } el.style.display='block';
+  const {by,sev}=diffSummary(GU,'origin/main','HEAD');
+  const sec=(k,l,arr)=>`<h4 style="color:${ST[k]}"><label><input type="checkbox" data-filt="${k}" ${S.filt[k]?'checked':''}> ${l} (${arr.length})</label></h4>`+
+    arr.map(n=>`<div class="it" data-node="${n.id}"><span class="dot" style="background:${ST[k]}"></span>${esc(labOf(n))}${n.kind!=='dimension'&&n.kind!=='measure'?` <small>${n.kind}</small>`:''}</div>`).join('');
+  let h=`<div style="font-weight:600;margin-bottom:4px">Changes in this PR</div><div style="color:var(--dim)">exit code with <code>--fail-on broken</code>: <b style="color:var(--del)">1</b></div>`;
+  h+=sec('added','Added',by.added)+sec('modified','Modified',by.modified)+sec('deleted','Deleted',by.deleted)+SEV_ORDER.map(v=>sec(v,SEV_LABEL[v],sev[v])).join('');
+  if(GU.overriddenSkip.length) h+=`<h4 style="color:var(--dim)">Not impacted</h4>`+GU.overriddenSkip.map(e=>`<div class="it" data-node="${e.s}" title="Child overrides the changed parameter, so the chain is cut"><span class="dot" style="background:#6e7681"></span>${esc(labOf(GU.nodes.get(e.s)))} <small>overrides</small></div>`).join('');
+  el.innerHTML=h;
+}
+
+/* =================== MAIN RENDER =================== */
+function renderGraph(fit=true){
+  if(linkOn()) S.hl=null; S.link=null;
+  renderToolbar(); renderLegend(); renderChanges();
+  let sc;
+  if(S.mode==='explore'){
+    S.selErr=''; S.selWarn='';
+    try{ const t0=performance.now(); const res=evalSelector(GH,S.sel,{cond:S.cond}); S.selWarn=res.warn.join('; ');
+      sc=sceneFromSel(GH,res); bridge('graph/subgraph',{selector:S.sel,maxNodes:1500,includeConditional:S.cond},{nodes:res.nodes.size,truncated:false,graphVersion:1,ms:+(performance.now()-t0).toFixed(1)});
+    }catch(e){ if(!(e instanceof SelErr)) throw e; S.selErr=e.message; sc=S.scene||{cards:[],links:[],roles:new Map(),G:GH}; }
+  } else if(S.mode==='erd') sc=sceneERD(); else sc=sceneFromDiff();
+  layout(sc); S.scene=sc; drawScene(sc,fit); renderInfo();
+}
+function renderAll(fit=true){ renderEditor(); renderGraph(fit); renderBottom(); renderSteps(); }
+
+/* =================== STEPS =================== */
+const STEPS=[['1','Scan','scan','lkml-graph scan'],['2','Explore','explore','lkml-graph select 2+measure:orders.total_revenue+2'],['3','ERD','erd','lkml-graph export --format mermaid --select explore:sales:orders+'],['4','Git diff','diff','lkml-graph diff --base origin/main --head HEAD'],['5','CI / PR comment','ci','lkml-graph diff --format markdown']];
+function renderSteps(){
+  $('#steps').innerHTML=STEPS.map(([n,l,m],i)=>`<div class="step ${(m===S.mode||(m==='scan'&&S.mode==='_')||(m==='ci'&&S.btab==='pr'))?'on':''}" data-step="${i}"><i>${n}</i>${l}</div>${i<STEPS.length-1?'<span class="arrow">→</span>':''}`).join('')+
+   `<span class="eng">engine <b>● ready</b> · ${GH.nodes.size-[...GH.nodes.values()].filter(n=>n.origin==='unresolved').length} nodes · ${GH.edges.length} edges · ${GH.diags.length} diagnostics</span>`;
+}
+
+/* =================== BOTTOM PANEL =================== */
+function renderBottom(){
+  $('#btabs').innerHTML=[['terminal','TERMINAL'],['bridge','BRIDGE (JSON-RPC)'],['problems','PROBLEMS ('+GH.diags.length+')'],['pr','PR COMMENT (preview)'],['about','ABOUT THIS DEMO']].map(([k,l])=>`<div data-btab="${k}" class="${S.btab===k?'on':''}">${l}</div>`).join('');
+  const b=$('#bbody');
+  if(S.btab==='terminal'){
+    b.innerHTML=`<div class="quick">${['help','lkml-graph scan','touch views/orders.view.lkml','lkml-graph select +view:orders','lkml-graph select 2+measure:orders.total_revenue+2','lkml-graph export --format mermaid --select view:customers','lkml-graph export --format json','lkml-graph diff --base origin/main --head HEAD','lkml-graph diff --fail-on broken','lkml-graph diff --format markdown','lkml-graph doctor'].map(c=>`<button data-cmd="${esc(c)}">${esc(c.replace('lkml-graph ',''))}</button>`).join('')}</div>`+
+      S.term.map(x=>x).join('')+`<div id="tin"><span class="prompt">$</span><input type="text" id="tcmd" placeholder="type a command, e.g. lkml-graph select +view:orders  (↑ for history)" spellcheck="false"></div>`;
+    b.scrollTop=b.scrollHeight; const i=$('#tcmd'); if(i&&S._focusTerm){ i.focus(); S._focusTerm=false; }
+  } else if(S.btab==='bridge'){
+    b.innerHTML=`<span class="dim">Extension ⇄ Python engine over stdio, JSON-RPC 2.0 (spec 03 §4). Every click in the editor or graph below becomes one of these calls.</span>\n`+
+      (S.bridge.length?S.bridge.slice().reverse().map(m=>`<span class="dim">${m.t} +${m.ms}ms</span> <span class="prompt">→</span> <b>${m.method}</b> ${esc(JSON.stringify(m.params))}\n<span class="dim">            ←</span> ${esc(JSON.stringify(m.result))}\n`).join(''):'<span class="dim">(no traffic yet — click a line in the editor)</span>');
+  } else if(S.btab==='problems'){
+    b.innerHTML=GH.diags.length?GH.diags.map(d=>`<span class="warn">${d.sev}</span> ${d.code}  <a data-file="${d.file}" data-line="${d.line}">${d.file}:${d.line}</a>  ${esc(d.msg)}`).join('\n')+'\n\n<span class="dim">Unresolved references never crash the scan — they become diagnostics + dashed red nodes (spec 02 §0).</span>':'No problems.';
+  } else if(S.btab==='pr'){
+    const s=diffSummary(GU,'origin/main','HEAD'); b.innerHTML=`<span class="dim">What the CI job would post on the pull request (<code>lkml-graph diff --format markdown</code>, exit code 1 with <code>--fail-on broken</code>):</span>\n\n${esc(s.md)}`;
+  } else {
+    b.innerHTML=`<b>How to read this demo</b>
+1) <b>Explore</b>: click any line in the editor (or a lens like "show lineage"). The graph follows the cursor — the same thing the VS Code extension does via <i>graph/nodeAt</i>. Change the ↑/↓ depth or type a selector such as <b>+view:orders</b>, <b>view:customers+</b>, <b>2+measure:orders.total_revenue+2</b>.
+2) Note the <span class="k">↳</span> inherited rows: <i>orders</i> and <i>orders_eu</i> extend <i>base_orders</i>, so each gets its own copy of the fields (spec 01/02), and <i>${'${amount}'}</i> in the parent resolves in the child's context.
+3) <b>ERD</b>: joins, relationships and sql_on keys for an explore.
+4) <b>Git Impact Diff</b>: a sample PR changes <i>base_orders.amount</i>, adds <i>tax</i>/<i>avg_order_value</i>, and deletes <i>orders.fx_rate</i> (still used by <i>amount_usd</i> → broken reference). <i>orders_eu.amount</i> overrides the sql, so it is <b>not</b> impacted.
+5) <b>Terminal</b> runs the same engine as the CLI. Run <i>scan</i> twice, then <i>touch</i> a file and scan again to see the incremental cache.
+
+<b>What is simplified vs the real product</b>: the sample project and engine are JavaScript here (the real engine is Python + <i>lkml</i>); layout is a small layered algorithm (real: ELK.js + React Flow); no pixel coordinates are ever stored. Numbers shown (ms, nodes) are from this tiny sample.`;
+  }
+}
+
+/* =================== TERMINAL / CLI =================== */
+function termPrint(html){ S.term.push(html); }
+function runCmd(raw){
+  const cmd=raw.trim(); if(!cmd) return; S.hist.push(cmd); S.hpos=S.hist.length;
+  termPrint(`<div><span class="prompt">$</span> ${esc(cmd)}</div>`);
+  const out=(t,cls='out')=>termPrint(`<div class="${cls}">${t}</div>`), exit=c=>termPrint(`<div class="dim">[exit ${c}]</div>`);
+  let a=cmd.split(/\s+/); if(a[0]==='clear'){ S.term=[]; renderBottom(); return; }
+  if(a[0]==='touch'){ const f=a[1]; if(!GH.files.has(f)) { out(`touch: ${esc(f)}: no such LookML file`,'err'); }
+    else { S.dirty.add(f); S.cache.delete(f); out(`(${f} modified — its content hash changed)`,'dim'); } renderBottom(); return; }
+  if(a[0]==='help'){ out(`commands:
+  lkml-graph scan [--stats]
+  lkml-graph select &lt;selector...&gt;            e.g. +view:orders  view:customers+  2+measure:orders.total_revenue+2
+  lkml-graph export --format json|mermaid [--select &lt;selector&gt;]
+  lkml-graph diff --base origin/main --head HEAD [--format markdown] [--fail-on broken]
+  lkml-graph doctor
+  touch &lt;file&gt;   (demo only: simulate editing a file, then scan again)
+  clear`); renderBottom(); return; }
+  if(a[0]!=='lkml-graph'){ out(`zsh: command not found: ${esc(a[0])}   (try: help)`,'err'); renderBottom(); return; }
+  const sub=a[1], rest=a.slice(2);
+  try{
+    if(sub==='scan'){
+      const files=[...GH.files.keys()], t0=performance.now(); let reparsed=0;
+      for(const f of files){ if(!S.cache.has(f)){ reparsed++; S.cache.add(f); } } S.dirty.clear();
+      const ms=reparsed===files.length?(38+files.length*9):(6+reparsed*8);
+      const kinds={}; for(const n of GH.nodes.values()) if(n.origin!=='unresolved') kinds[n.kind]=(kinds[n.kind]||0)+1;
+      const ek={}; for(const e of GH.edges) ek[e.k]=(ek[e.k]||0)+1;
+      out(`scanning project (${files.length} files)…
+  parsed from disk : <b>${reparsed}</b>   loaded from cache : <b>${files.length-reparsed}</b>   ${reparsed===files.length?'<span class="dim">(cold: empty cache)</span>':'<span class="dim">(incremental: only changed files re-parsed)</span>'}
+  graph built in   : ${ms} ms   <span class="dim">(simulated timing)</span>
+  nodes ${Object.values(kinds).reduce((x,y)=>x+y,0)}   ${Object.entries(kinds).map(([k,v])=>k+' '+v).join(' · ')}
+  edges ${GH.edges.length}   ${Object.entries(ek).map(([k,v])=>k+' '+v).join(' · ')}
+  diagnostics: ${GH.diags.length} warning(s) <span class="dim">(see PROBLEMS tab)</span>`); exit(0);
+    } else if(sub==='select'){
+      const sel=rest.join(' '); const res=evalSelector(GH,sel,{});
+      const ids=[...res.nodes].sort(); out(ids.map(i=>{ const r=res.roles.get(i); return `${r==='focus'?'●':r==='up'?'↑':'↓'} ${i}`; }).join('\n')||'(no matches)');
+      if(res.warn.length) out('warning: '+esc(res.warn.join('; ')),'warn'); out(`<span class="dim">${ids.length} node(s) · <a data-showsel="${esc(sel)}">show in graph ↗</a></span>`); exit(0);
+      bridge('graph/subgraph',{selector:sel},{nodes:ids.length});
+    } else if(sub==='export'){
+      const fi=rest.indexOf('--format'), fmt=fi>=0?rest[fi+1]:'json', si=rest.indexOf('--select'), sel=si>=0?rest[si+1]:null;
+      if(fmt==='mermaid'){ const res=evalSelector(GH,sel||'view:orders+',{}); out(esc(toMermaid(GH,res))); out('<span class="dim">(paste into GitHub / docs — deterministic, no layout data)</span>'); exit(0); }
+      else if(fmt==='json'){ const j=JSON.stringify(canonical(GH),null,2).split('\n'); out(esc(j.slice(0,46).join('\n'))+`\n<span class="dim">… ${j.length-46} more lines — sorted keys, no coordinates, byte-identical on every run</span>`); exit(0); }
+      else{ out('error: --format must be json or mermaid','err'); exit(2); }
+    } else if(sub==='diff'){
+      const s=diffSummary(GU,'origin/main','HEAD'), fmt=rest.includes('markdown')?'markdown':'text';
+      if(fmt==='markdown') out(esc(s.md)); else out(`${s.by.added.length} added · ${s.by.modified.length} modified · ${s.by.deleted.length} deleted \nimpact: ${SEV_ORDER.map(v=>s.sev[v].length+' '+SEV_LABEL[v].toLowerCase()).join(' · ')}\ndashboards affected: ${s.dash.map(n=>n.name).join(', ')||'none'}\n<a data-gomode="diff">open in graph ↗</a>`);
+      const fo=rest.indexOf('--fail-on'), lvl=fo>=0?rest[fo+1]:'none'; if(!['none','added','modified','deleted','impacted','broken'].includes(lvl)){ out('error: --fail-on must be none, broken, impacted, added, modified or deleted','err'); exit(2); S._focusTerm=true; renderBottom(); return; }
+      const fail=lvl!=='none'&&(lvl==='broken'&&s.sev.broken.length>0||lvl==='added'&&s.by.added.length>0||lvl==='modified'&&(s.by.modified.length+s.by.deleted.length+s.by.added.length>0)||lvl==='impacted'&&s.by.impacted.length>0||lvl==='deleted'&&s.by.deleted.length>0);
+      out(`<span class="dim">--fail-on ${lvl}${fo<0?' (default: opt-in, so CI never fails unless you ask)':''}</span>`); exit(fail?1:0);
+    } else if(sub==='doctor'){
+      out(`engine        lkml-graph 0.1.0 (demo build)\nschema        1\nproject       . (3 model-reachable explores)\ncache dir     %LOCALAPPDATA%\\lkml-graph\\cache   <span class="dim">(user-level, never inside the repo)</span>\ncache entries ${S.cache.size}`); exit(0);
+    } else { out(`error: unknown command '${esc(sub||'')}'. try: help`,'err'); exit(2); }
+  }catch(e){ if(e instanceof SelErr){ out('error: '+esc(e.message),'err'); exit(2); } else throw e; }
+  S._focusTerm=true; renderBottom();
+}
+
+/* =================== EVENTS =================== */
+function focusNode(id,{refocus=false}={}){
+  S.focus=id; const n=GH.nodes.get(id)||GU.nodes.get(id);
+  if(S.mode==='explore'&&refocus&&n){ S.sel=selectorFor(id,S.up,S.down); renderGraph(true); }
+  jumpTo(id);
+}
+document.addEventListener('click',ev=>{
+  if(S._dragged){ S._dragged=false; return; }
+  const t=ev.target, q=s=>t.closest(s);
+  let el;
+  if((el=q('[data-mode]'))){ S.mode=el.dataset.mode; S.expanded.clear(); S.hl=null; document.getElementById('editor').style.width=S.mode==='diff'?'29%':'36%'; if(S.mode==='diff'){ S.side='head'; S.file='views/base_orders.view.lkml'; } S.btab=S.mode==='diff'?'pr':S.btab==='pr'?'terminal':S.btab; bridge(S.mode==='diff'?'graph/diff':'graph/subgraph',S.mode==='diff'?{base:'origin/main',head:'HEAD'}:{selector:S.sel},{ok:true}); renderAll(true); return; }
+  if((el=q('[data-step]'))){ const [,,m,cmd]=STEPS[+el.dataset.step];
+    if(m==='scan'){ S.btab='terminal'; renderBottom(); runCmd('lkml-graph scan'); return; }
+    if(m==='ci'){ S.mode='diff'; S.btab='pr'; S.expanded.clear(); renderAll(true); return; }
+    S.mode=m; S.hl=null; S.expanded.clear(); if(m==='explore') S.btab='terminal'; renderAll(true); return; }
+  if((el=q('[data-toggle]'))){ const id=el.dataset.toggle; S.expanded.has(id)?S.expanded.delete(id):S.expanded.add(id); renderGraph(false); return; }
+  if((el=q('[data-link]'))){ const l=S.scene.links[+el.dataset.link]; if(l) selectLink(l); return; }
+  if((el=q('[data-node]'))){
+    const id=el.dataset.node; S.hl=null;
+    if(ev.detail===2&&S.mode==='explore'){ focusNode(id,{refocus:true}); return; } // not 'dblclick': the first click redraws the SVG
+    if(S.mode==='diff'){ selectDiff(id); if(q('#infobar')) centerOn(id); return; }
+    const G=curG(), fm=isField(G.nodes.get(id)); const up=trav(fm?G.fo:G.co,[id],Infinity,()=>true), dn=trav(fm?G.fi:G.ci,[id],Infinity,()=>true);
+    S.hl=new Set([...up.keys(),...dn.keys()]); S.focus=id; drawScene(S.scene,false); jumpTo(id); if(q('#infobar')) centerOn(id); return; }
+  if((el=q('[data-lens]'))){ const id=el.dataset.lens; S.focus=id; S.mode=S.mode==='diff'?'diff':'explore'; if(S.mode==='explore'){ S.sel=selectorFor(id,S.up,S.down); } S.hl=null; renderEditor(); renderGraph(true); return; }
+  if((el=q('[data-line]'))&&q('#code')){ const line=+el.dataset.line; const id=nodeAt(S.file,line);
+    bridge('graph/nodeAt',{file:S.file,line,character:0},{nodeId:id,candidates:id?[id]:[]});
+    if(id){ S.focus=id; S.hl=null; if(S.mode==='explore'&&S.follow){ S.sel=selectorFor(id,S.up,S.down); renderEditor(); renderGraph(true); } else { renderEditor(); } } return; }
+  if((el=q('[data-file]'))&&!el.dataset.line){ S.file=el.dataset.file; renderEditor(); return; }
+  if((el=q('[data-file][data-line]'))){ S.file=el.dataset.file; S.flashLine=+el.dataset.line; renderEditor(); const e=document.getElementById('L'+el.dataset.line); if(e) e.scrollIntoView({block:'center'}); return; }
+  if((el=q('[data-side]'))){ S.side=el.dataset.side; renderEditor(); return; }
+  if((el=q('[data-btab]'))){ S.btab=el.dataset.btab; renderBottom(); return; }
+  if((el=q('[data-cmd]'))){ S.btab='terminal'; runCmd(el.dataset.cmd); return; }
+  if((el=q('[data-showsel]'))){ S.mode='explore'; S.sel=el.dataset.showsel; S.hl=null; renderAll(true); return; }
+  if((el=q('[data-gomode]'))){ S.mode=el.dataset.gomode; renderAll(true); return; }
+  if((el=q('#upS button'))){ S.up=+el.dataset.v; const n=GH.nodes.get(S.focus); if(n) S.sel=selectorFor(S.focus,S.up,S.down); renderGraph(true); return; }
+  if((el=q('#dnS button'))){ S.down=+el.dataset.v; const n=GH.nodes.get(S.focus); if(n) S.sel=selectorFor(S.focus,S.up,S.down); renderGraph(true); return; }
+  if(q('#resetpos')){ delete S.pos[posKey()]; renderGraph(true); return; }
+  if(q('#legtog')){ S.showLegend=!S.showLegend; renderLegend(); return; }
+  if(q('#chgtog')){ S.showChg=!S.showChg; renderGraph(true); return; }
+  if(q('#svg')&&S.hl){ S.hl=null; drawScene(S.scene,false); renderInfo(); return; }
+  if(q('#fit')){ fitView(S.scene,true); applyTf(); return; }
+  if(q('#expall')){ const views=S.scene.cards.filter(c=>c.n.kind==='view'||c.n.kind==='pdt'); const all=views.every(c=>S.expanded.has(c.id)); views.forEach(c=>all?S.expanded.delete(c.id):S.expanded.add(c.id)); renderGraph(true); return; }
+});
+document.addEventListener('change',ev=>{ const t=ev.target;
+  if(t.id==='follow') S.follow=t.checked; if(t.id==='condchk'){ S.cond=t.checked; renderGraph(false); }
+  if(t.id==='ctxchk'){ S.ctx=t.checked; renderGraph(true); } if(t.id==='erdsel'){ S.erd=t.value; renderGraph(true); }
+  if(t.dataset&&t.dataset.filt){ S.filt[t.dataset.filt]=t.checked; renderGraph(true); } });
+document.addEventListener('keydown',ev=>{
+  if(ev.target.id==='sel'&&ev.key==='Enter'){ S.sel=ev.target.value; S.hl=null; renderGraph(true); }
+  if(ev.target.id==='tcmd'){ if(ev.key==='Enter'){ const v=ev.target.value; runCmd(v); }
+    if(ev.key==='ArrowUp'&&S.hist.length){ S.hpos=Math.max(0,S.hpos-1); ev.target.value=S.hist[S.hpos]||''; ev.preventDefault(); }
+    if(ev.key==='ArrowDown'){ S.hpos=Math.min(S.hist.length,S.hpos+1); ev.target.value=S.hist[S.hpos]||''; } } });
+/* pan / zoom */
+{ const svg=$('#svg'); let drag=null;
+  svg.addEventListener('mousedown',e=>{ if(e.button) return; S._dragged=false; const g=e.target.closest('[data-card]');
+    if(g) drag={x:e.clientX,y:e.clientY,c:S.scene.byId.get(g.dataset.card)};
+    else if(!e.target.closest('[data-link]')) drag={x:e.clientX,y:e.clientY,tx:S.tf.x,ty:S.tf.y};
+    if(drag&&drag.c){ drag.cx=drag.c.x; drag.cy=drag.c.y; } e.preventDefault(); });
+  window.addEventListener('mousemove',e=>{ if(!drag) return; const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
+    if(!drag.on){ if(Math.hypot(dx,dy)<4) return; drag.on=true; }
+    if(drag.c){ const c=drag.c; c.x=drag.cx+dx/S.tf.k; c.y=drag.cy+dy/S.tf.k; const k=posKey(), first=!S.pos[k];
+      (S.pos[k]=S.pos[k]||{})[c.id]={x:c.x,y:c.y}; bounds(S.scene); drawScene(S.scene,false); if(first) renderToolbar(); }
+    else { S.tf.x=drag.tx+dx; S.tf.y=drag.ty+dy; applyTf(); } });
+  window.addEventListener('mouseup',()=>{ if(drag&&drag.on){ S._dragged=true; setTimeout(()=>S._dragged=false,0); } drag=null; });
+  svg.addEventListener('wheel',e=>{ e.preventDefault(); const r=svg.getBoundingClientRect(), mx=e.clientX-r.left, my=e.clientY-r.top, k0=S.tf.k, k1=Math.min(2.2,Math.max(.2,k0*(e.deltaY<0?1.12:.89)));
+    S.tf.x=mx-(mx-S.tf.x)*(k1/k0); S.tf.y=my-(my-S.tf.y)*(k1/k0); S.tf.k=k1; applyTf(); },{passive:false});
+  window.addEventListener('resize',()=>{ if(S.scene){ fitView(S.scene); applyTf(); } }); }
+
+/* search: every word must match; name matches rank above path matches */
+{ const inp=$('#q'), box=$('#sres'); let hits=[], cur=0;
+  const find=t=>{ const w=t.toLowerCase().split(/[\s.]+/).filter(Boolean); if(!w.length) return []; const last=w[w.length-1], out=[];
+    for(const n of curG().nodes.values()){ if(n.origin==='unresolved') continue; const l=labOf(n).toLowerCase(), hay=l+' '+n.kind; if(!w.every(x=>hay.includes(x))) continue;
+      const nm=n.name.toLowerCase(); out.push({n,r:(nm===last?0:nm.startsWith(last)?1:nm.includes(last)?2:3)+(n.origin==='inherited'?.5:0)}); }
+    return out.sort((a,b)=>a.r-b.r||(labOf(a.n)<labOf(b.n)?-1:1)).map(x=>x.n); };
+  const draw=()=>{ box.style.display=inp.value.trim()?'block':'none';
+    box.innerHTML=hits.slice(0,12).map((n,i)=>{ const L=curG().loc.get(n.id), d=S.mode==='diff'&&dstat(n.id);
+      return `<div data-hit="${i}" class="${i===cur?'on':''}"><span>${esc(labOf(n))}</span><small>${n.kind}${n.origin==='inherited'?' · inherited':''}</small><small ${d?`style="color:${ST[d]}"`:''}>${d?(d==='touched'?'contains changes':SEV_LABEL[d]||d):L?L.file.split('/').pop()+':'+L.start:''}</small></div>`; }).join('')
+      +(hits.length>12?`<div><small>${hits.length-12} more, keep typing</small></div>`:'')||'<div><small>No match</small></div>'; };
+  const pick=i=>{ const n=hits[i]; if(!n) return; inp.value=''; hits=[]; draw(); inp.blur();
+    if(S.mode==='diff'&&(dstat(n.id)||GU.overriddenSkip.some(e=>e.s===n.id))){ selectDiff(n.id); centerOn(n.id); return; }
+    S.hl=null; if(S.mode!=='explore'){ S.mode='explore'; S.expanded.clear(); $('#editor').style.width='36%'; if(S.btab==='pr') S.btab='terminal'; renderAll(true); }
+    focusNode(n.id,{refocus:true}); };
+  inp.addEventListener('input',()=>{ hits=find(inp.value); cur=0; draw(); });
+  inp.addEventListener('keydown',e=>{ const m=Math.min(12,hits.length); if(e.key==='ArrowDown'&&m){ cur=(cur+1)%m; draw(); e.preventDefault(); } else if(e.key==='ArrowUp'&&m){ cur=(cur+m-1)%m; draw(); e.preventDefault(); }
+    else if(e.key==='Enter') pick(cur); else if(e.key==='Escape'){ inp.value=''; hits=[]; draw(); inp.blur(); } });
+  box.addEventListener('mousedown',e=>{ e.preventDefault(); const d=e.target.closest('[data-hit]'); if(d) pick(+d.dataset.hit); });
+  inp.addEventListener('blur',()=>{ box.style.display='none'; });
+  document.addEventListener('keydown',e=>{ if(e.key==='/'&&!/INPUT|SELECT/.test(e.target.tagName)){ e.preventDefault(); inp.focus(); } }); }
+
+/* boot */
+S.term.push(`<div class="dim">lkml-graph demo terminal — type <b>help</b>, or click a chip above. Same engine as the graph.</div>`);
+renderAll(true);
+runCmd('lkml-graph scan'); S.btab='terminal'; renderBottom(); jumpTo(S.focus);
+</script>
+</body>
+</html>
