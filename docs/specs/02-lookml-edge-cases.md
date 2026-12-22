@@ -13,6 +13,7 @@ Every failure becomes a diagnostic; the scan continues. Parse errors are per fil
 | LKML-E002 | error | `include` matches no file, or cannot be resolved |
 | LKML-E004 | error | Two fields with the same name in one view, or a set or join defined twice |
 | LKML-E005 | error | An object is refined after its `final: yes` refinement |
+| LKML-E006 | error | A view has both `sql_table_name` and `derived_table` |
 | LKML-W001 | warning | Unresolved view/field reference |
 | LKML-W002 | warning | `extends` target not found, or `EXTENDED` with nothing to insert |
 | LKML-W003 | warning | Refinement of an object that doesn't exist |
@@ -22,7 +23,8 @@ Every failure becomes a diagnostic; the scan continues. Parse errors are per fil
 | LKML-W007 | warning | The order of refinements is undefined, because a wildcard includes them |
 | LKML-I001 | info | Liquid/dynamic reference could not be statically resolved |
 | LKML-I002 | info | No model includes this file, so Looker does not use it |
-| LKML-I003 | info | Two definitions combine in a way Looker does not document |
+| LKML-I003 | info | Looker's documentation does not say what this code means, so it is not linked, or is linked with this note |
+| LKML-I004 | info | A reference to another view, in a view that no explore uses, cannot be resolved |
 
 ## 1. Pipeline order
 1. Discover files; hash each (cache key).
@@ -100,14 +102,16 @@ Every failure becomes a diagnostic; the scan continues. Parse errors are per fil
 |---|---|---|
 | `sql_table_name: schema.tbl` | `table:schema.tbl` | view `derives_from` table |
 | `derived_table: { sql: ... }` | view (`derived_table_kind: sql`) | `derives_from` -> each `${other_view.SQL_TABLE_NAME}` referenced; plain table names in SQL are **not** parsed in v0.x (v2) |
-| `derived_table: { explore_source: x {...} }` (NDT) | view (`native`) | `derives_from` -> explore `x`; plus `references` -> fields named in `column:`, `derived_column`, `filters` |
-| PDT (`datagroup_trigger`, `sql_trigger_value`, `persist_for`) | kind `pdt` | same as above; `datagroup_trigger` -> `references` datagroup node; `sql_trigger_value` stored as hash |
+| `derived_table: { explore_source: x {...} }` (NDT) | view (`native`) | `derives_from` -> explore `x`; fields named in `column:`, `derived_column`, `filters` are **not linked yet** |
+| PDT (`datagroup_trigger`, `sql_trigger_value`, `persist_for`) | kind `pdt` | same as above; `datagroup_trigger` -> `references` datagroup node (**not yet**); `sql_trigger_value` stored as hash |
 | PDT -> PDT chains | | emerge from `${other.SQL_TABLE_NAME}`; cycles -> `W004` |
-| `${TABLE}.col` | | `references` to the *view's own* table (v0.x: view -> table edge only, column-level is v2) |
-`SQL_TABLE_NAME` is recognised case-insensitively as a special token.
+| `${TABLE}.col` | | no edge: the view already `derives_from` its table (column-level is v2) |
+`SQL_TABLE_NAME` is recognised exactly as written, and the name before it is a view, not an alias.
+
+A view with both `sql_table_name` and `derived_table` is `E006`. When one of them arrives through `extends`, the documentation does not say which is used: both are linked, with `I003`.
 
 ## 5. References (`${...}`)
-Grammar: `${view.field}`, `${field}` (same view), `${TABLE}`, `${view.SQL_TABLE_NAME}`, `${view.field._in_query}` etc. (suffix ignored for resolution, stored in attrs).
+Grammar: `${view.field}`, `${field}` (same view), `${TABLE}`, `${view.SQL_TABLE_NAME}`.
 - `${field}` resolves within the **effective** view (including inherited fields from extends/refinements).
 - `${a.b}`: `a` is the name the view has **inside an explore**, for view-level SQL as well as `sql_on`. With `join: customer { from: person }`, `${customer.id}` means `person.id` ([from for joins](https://docs.cloud.google.com/looker/docs/reference/param-explore-join-from)). A view-level reference is therefore resolved once per explore that uses the view. If an explore has no join named `a`, Looker reports "Unknown or inaccessible field" for that explore ([source](https://docs.cloud.google.com/looker/docs/best-practices/flows/error-unknown-or-inaccessible-field)), and we emit `W001` naming the explore.
 - An explore's own base view is named by `view_name` if set. With `from`, fields are referenced by the explore's name instead ([from for explores](https://docs.cloud.google.com/looker/docs/reference/param-explore-from)).
@@ -118,8 +122,22 @@ Grammar: `${view.field}`, `${field}` (same view), `${TABLE}`, `${view.SQL_TABLE_
   - `type: time` without `timeframes` generates 18 fields: date, day_of_month, day_of_week, day_of_week_index, day_of_year, hour, hour_of_day, minute, month, month_name, month_num, quarter, quarter_of_year, time, time_of_day, week, week_of_year, year. The page also says "every timeframe option" is added, but a test in Looker (2026-12-22) showed exactly these 18.
   - **[OPEN]** Whether `${<name>_raw}` works when `timeframes` is omitted. `raw` is never shown in an explore, so that test could not tell.
 - Any other form is reported as `W001`, never guessed.
+- `${...}` is read from every parameter whose name starts with `sql`.
+- These parameters name a field directly, as `field` or `view.field`: measure `filters`, `required_fields`, `order_by_field` (may name a `dimension_group`), `list_field`, `label_from_parameter`, `suggest_dimension`. With `suggest_explore`, the name belongs to that explore.
+- A field that an explore leaves out with `fields:` is not checked in that explore, which is [Looker's advice](https://docs.cloud.google.com/looker/docs/best-practices/flows/error-unknown-or-inaccessible-field) for avoiding a broken link.
+- `extension: required` objects may be incomplete, so their unresolved references are not reported. Their children are checked.
+- One broken reference is reported once, on the line where it is written, however many children inherit it.
+- If no explore uses the view, `${other.field}` gets `I004` and no edge.
+
+**[OPEN]**, reported as `I003`:
+- A broken reference inside a SQL comment. Working ones are linked and marked `in_sql_comment`.
+- A view's own name in its SQL when the explore joins it under another name. It is linked to the view itself.
+- A name without a view in explore-level SQL, in `access_filter`, or in `suggest_dimension` next to `suggest_explore`.
+- Fields of a `dimension_group` without a `type`, or with a type other than `time` and `duration`.
 
 ## 6. Liquid / conditional refs
+**Not implemented yet.** Until then, `${...}` inside a Liquid block is a normal `references` edge and other Liquid references are not reported.
+
 Detected inside SQL, `html`, `label`, `link`, `required_access_grants`, `sql_always_where`:
 - `{{ view.field._value }}`, `{{ _filters['view.field'] }}`, `_user_attributes` -> `conditional_ref` (target field if it resolves; user attributes ignored).
 - `{% parameter view.p %}`, `{% condition view.f %}`, `{% if view.f._in_query %}` -> `conditional_ref`.
@@ -129,10 +147,12 @@ Rule of thumb: **hard `references`** = always part of the compiled SQL; **`condi
 
 ## 7. Joins (explore)
 - `join: x { from: y }` -> join node `...explore:e.join:x`, `joins` edge to view `y` (else to view named `x`).
-- `sql_on` / `foreign_key` -> `references` from the join node to the fields involved; `relationship`, `type` in attrs.
+- `sql_on` -> `references` from the join node to the fields involved; `relationship`, `type` in attrs.
+- `foreign_key` -> `references` to that field (without a view name: in the base view) and to the primary key of the joined view.
+- `always_filter` names without a view belong to the base view.
 - `view_name:` in `explore` sets the base view (default = explore name).
 - Two joins of the same view with different aliases are two join nodes pointing to one view.
-- `required_joins` / `fields:` sets -> attrs only in v0.x.
+- `required_joins` -> `references` to those join nodes. `fields:` decides which fields are checked (§5).
 - `symmetric_aggregates`: not modeled, because it affects how measures are computed, not lineage.
 
 ## 8. Determinism details

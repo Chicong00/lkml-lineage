@@ -21,7 +21,7 @@ Status: **Draft.** Binary name: `lkml-graph`. All commands accept `--project <di
 | 70 | Internal error (bug); stack trace on stderr |
 
 ## 2. Commands
-**`lkml-graph scan [--out graph.json] [--stats]`** — build the canonical graph (spec 01). Without `--out`, prints a summary table; `--out -` writes JSON to stdout. Uses the incremental cache.
+**`lkml-graph scan [--project DIR] [--out graph.json] [--strict]`**: build the canonical graph (spec 01), then list every problem as `file:line: severity code: message` and count nodes and links. `--out -` writes only the JSON to stdout. The incremental cache is not built yet.
 
 **`lkml-graph deps [--local NAME=PATH]`**: download the projects that `manifest.lkml` imports, at the exact commit recorded in `manifest_lock.lkml`, into the user-level cache (spec 02 §2). `--local` records the folder of a `local_dependency`, which has no address in the manifest. This is the only command that uses the network. Any command that needs a missing project stops with exit code 3 and says to run `deps`.
 

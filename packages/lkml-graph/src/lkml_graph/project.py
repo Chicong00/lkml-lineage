@@ -41,6 +41,7 @@ class Project:
     models: tuple[Model, ...]
     files: dict[str, ParsedFile]
     diagnostics: tuple[Diagnostic, ...]
+    has_manifest: bool = False
 
 
 class MissingDependenciesError(ProjectError):
@@ -142,7 +143,12 @@ class _Loader:
             if file.name not in used and not file.path.endswith(".lookml"):
                 self._report("LKML-I002", file.name, 1, "No model includes this file")
         ordered = sorted(self.diagnostics, key=lambda d: (d.file, d.line, d.code, d.message))
-        return Project(tuple(sorted(models, key=lambda m: m.name)), self.parsed, tuple(ordered))
+        return Project(
+            tuple(sorted(models, key=lambda m: m.name)),
+            self.parsed,
+            tuple(ordered),
+            (self.root / MANIFEST).is_file(),
+        )
 
     def _collect(self, model: _File) -> tuple[tuple[str, ...], frozenset[str]]:
         """Files of one model, depth first, and which of them have no defined order.

@@ -36,10 +36,10 @@ Status: **Draft** until v0.1 ships. Schema version: `1`.
 | field | rule |
 |---|---|
 | `id` | See §5. Globally unique. |
-| `kind` | `model`, `explore`, `join`, `view`, `pdt`, `dimension`, `dimension_group`, `measure`, `parameter`, `filter`, `datagroup`, `table`, `dashboard` (v0.4), reserved: `column` (v2). |
+| `kind` | `model`, `explore`, `join`, `view`, `pdt`, `dimension`, `dimension_group`, `measure`, `parameter`, `filter`, `datagroup`, `table`, `unresolved` (the missing end of a broken link), `dashboard` (v0.4), reserved: `column` (v2). |
 | `parent` | Containing node id or `null` (field->view, join->explore, view->model, explore->model). |
 | `source_location` | `file`, `start_line` (1-based), `end_line` (see §4). Nodes from multiple files (refined views) carry `extra_locations: [...]` sorted, one per refinement. |
-| `attrs` | Kind-specific, small, whitelisted (type, hidden, label, primary_key, relationship, derived_table_kind, trigger...). Never raw SQL (diff noise); SQL stored as `sql_hash`. |
+| `attrs` | Kind-specific, small, whitelisted (type, hidden, label, primary_key, relationship, derived_table_kind, trigger...). Never raw SQL (diff noise); SQL stored as `sql_hash`, over all `sql*` parameters with whitespace collapsed. |
 | `origin` | `defined` \| `inherited` (field materialized on a child view via `extends`; `attrs.inherited_from` = parent field id) \| `generated` (e.g. `created_date` from a `dimension_group`) \| `unresolved` (placeholder for a missing target). |
 
 `pdt` = a `view` with `derived_table` AND a persistence trigger (`datagroup_trigger`, `sql_trigger_value`, `persist_for`, `persist_with`). A derived table without persistence stays `view` with `attrs.derived_table_kind: "sql"|"native"`.
@@ -75,12 +75,14 @@ Direction convention: **edge points from dependent to dependency** (`A -> B` mea
 | kind | source -> target | notes |
 |---|---|---|
 | `includes` | model -> view | the model's includes reach the file that defines the view |
-| `extends` | view/explore -> parent; **also field -> parent field** for every inherited or overridden field | `ordinal` = position in `extends: [a,b]` list. Field-level edges make impact propagate: changing a parent field impacts every child copy that does not override it. `attrs.overridden: true` marks an override of the changed parameter that stops the chain (spec 04). An override that uses `${EXTENDED}` also gets a `references` edge to the parent field. |
+| `extends` | view/explore -> parent; **also field -> parent field** for every inherited or overridden field | `ordinal` = position in `extends: [a,b]` list. Field-level edges make impact propagate: changing a parent field impacts every child copy that does not override it. `attrs.overrides` lists the parameters whose parent value is no longer used; those stop the chain (spec 04). A parameter that inserts `${EXTENDED}` still contains the parent's value, so it is not listed. |
 | `refines` | *(reserved, not emitted in v0.x)* | Refinements are recorded as `extra_locations` + `attrs.refined_by` on the refined node, not as edges. |
-| `joins` | explore -> join node; join node -> view (`from`/name) | attrs: `relationship`, `join_type`, `sql_on_hash`, `required_joins` |
-| `derives_from` | view -> `table` ; pdt -> pdt/view/explore (`explore_source`) ; generated field -> group | |
-| `references` | field/join -> field/view | hard dependency from `${view.field}`, `${TABLE}` (-> view's table), `sql_on`, `required_fields`... |
+| `joins` | explore -> its base view; explore -> join node; join node -> view (`from`/name) | `relationship`, `join_type` and `sql_hash` are on the join node |
+| `derives_from` | view -> `table` ; pdt -> pdt/view/explore (`explore_source`) ; generated field -> group | `attrs.implicit: true` when the view has no `sql_table_name`, so its own name is the table |
+| `references` | field/join -> field/view | hard dependency, from `${}` in SQL or a parameter that names a field (spec 02 §5). `attrs.via`: those parameters. `attrs.explores`: set when the link does not hold in every explore that uses the view. `attrs.in_sql_comment: true`: the reference is only in a SQL comment |
 | `conditional_ref` | field -> field/parameter | Liquid `{% if %}`/`_in_query`/`parameter` refs: affect output only conditionally |
+
+An edge found in several places keeps the first in `source_location` and the rest in `extra_locations`.
 
 Unresolved targets: `resolved: false`, target = `unresolved:*` node, plus diagnostic.
 

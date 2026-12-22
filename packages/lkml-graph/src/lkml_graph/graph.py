@@ -1,0 +1,685 @@
+"""Build the graph of a project (docs/specs/01): nodes, links between them, and problems.
+
+A link points from the thing that needs something to the thing it needs. Everything that cannot
+be linked becomes a diagnostic; nothing is guessed.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from collections import defaultdict
+from collections.abc import Iterable
+from dataclasses import dataclass
+from typing import Any
+
+from lkml_graph import __version__
+from lkml_graph.fields import ExploreNames, ViewFields, blocks, explore_names, param
+from lkml_graph.manifest import MANIFEST
+from lkml_graph.model import Diagnostic, Severity
+from lkml_graph.project import Model, Project
+from lkml_graph.references import Reference, find_references
+from lkml_graph.resolve import (
+    Origin,
+    Resolved,
+    ResolvedBlock,
+    ResolvedModel,
+    ResolvedObject,
+    ResolvedParam,
+    resolve_model,
+)
+
+SCHEMA_VERSION = 1
+
+Attrs = dict[str, Any]
+
+_PERSISTENCE = ("datagroup_trigger", "persist_for", "persist_with", "sql_trigger_value")
+_TABLE_NAME = "SQL_TABLE_NAME"
+_FLAGS = ("hidden", "primary_key")
+_TEXTS = ("label", "relationship", "type")
+
+
+@dataclass(frozen=True)
+class Node:
+    """``locations`` starts with the definition; the others are refinements."""
+
+    id: str
+    kind: str
+    name: str
+    parent: str | None
+    origin: str
+    locations: tuple[Origin, ...]
+    attrs: Attrs
+
+
+@dataclass(frozen=True)
+class Edge:
+    source: str
+    target: str
+    kind: str
+    ordinal: int
+    resolved: bool
+    locations: tuple[Origin, ...]
+    attrs: Attrs
+
+
+@dataclass(frozen=True)
+class Graph:
+    """Nodes, edges and diagnostics are sorted, so equal projects give equal graphs."""
+
+    nodes: tuple[Node, ...]
+    edges: tuple[Edge, ...]
+    diagnostics: tuple[Diagnostic, ...]
+    has_manifest: bool = False
+
+
+def build_graph(project: Project) -> Graph:
+    nodes: dict[str, Node] = {}
+    edges: list[Edge] = []
+    diagnostics = set(project.diagnostics)
+    for model in project.models:
+        builder = _ModelGraph(project, model)
+        builder.build()
+        nodes.update(builder.nodes)
+        edges += builder.edges()
+        diagnostics |= builder.diagnostics
+    return Graph(
+        tuple(nodes[key] for key in sorted(nodes)),
+        tuple(sorted(edges, key=lambda e: (e.source, e.kind, e.target, e.ordinal))),
+        tuple(sorted(diagnostics, key=lambda d: (d.file, d.line, d.code, d.message))),
+        project.has_manifest,
+    )
+
+
+def to_json(graph: Graph) -> str:
+    """The canonical document: the same project always gives the same text."""
+    document = {
+        "schema_version": SCHEMA_VERSION,
+        "tool_version": __version__,
+        "project": {"root": ".", "manifest": MANIFEST if graph.has_manifest else None},
+        "nodes": [_node_json(node) for node in graph.nodes],
+        "edges": [_edge_json(edge) for edge in graph.edges],
+        "diagnostics": [
+            {
+                "code": d.code,
+                "severity": d.severity.value,
+                "file": d.file,
+                "line": d.line,
+                "message": d.message,
+            }
+            for d in graph.diagnostics
+        ],
+    }
+    return json.dumps(document, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+
+
+def _node_json(node: Node) -> dict[str, Any]:
+    return {
+        "id": node.id,
+        "kind": node.kind,
+        "name": node.name,
+        "parent": node.parent,
+        "origin": node.origin,
+        "attrs": node.attrs,
+        **_locations_json(node.locations),
+    }
+
+
+def _edge_json(edge: Edge) -> dict[str, Any]:
+    return {
+        "source": edge.source,
+        "target": edge.target,
+        "kind": edge.kind,
+        "ordinal": edge.ordinal,
+        "resolved": edge.resolved,
+        "attrs": edge.attrs,
+        **_locations_json(edge.locations),
+    }
+
+
+def _locations_json(locations: tuple[Origin, ...]) -> dict[str, Any]:
+    found = [
+        {"file": o.file, "start_line": o.start_line, "end_line": o.end_line} for o in locations
+    ]
+    result: dict[str, Any] = {"source_location": found[0] if found else None}
+    if len(found) > 1:
+        result["extra_locations"] = found[1:]
+    return result
+
+
+@dataclass(frozen=True)
+class _Answer:
+    """What a reference means in one explore. ``target`` is None when nothing was found."""
+
+    target: str | None
+    missing: str = ""
+
+
+class _Link:
+    """Collects everything known about one edge while the same link is found again."""
+
+    def __init__(self, resolved: bool, ordinal: int) -> None:
+        self.resolved = resolved
+        self.ordinal = ordinal
+        self.locations: set[Origin] = set()
+        self.via: set[str] = set()
+        self.explores: set[str] | None = set()  # None: in every explore
+        self.commented = True
+        self.attrs: Attrs = {}
+
+
+class _ModelGraph:
+    def __init__(self, project: Project, model: Model) -> None:
+        self.model = model
+        self.id = f"model:{model.name}"
+        self.resolved: ResolvedModel = resolve_model(project, model)
+        self.views = {name: ViewFields(view) for name, view in self.resolved.views.items()}
+        self.explores = explore_names(self.resolved, self.views)
+        self.nodes: dict[str, Node] = {}
+        self.links: dict[tuple[str, str, str], _Link] = {}
+        self.diagnostics: set[Diagnostic] = set(self.resolved.diagnostics)
+        # One problem can appear in many explores and children: report its line once
+        self.problems: dict[tuple[str, str, int, str], set[str]] = defaultdict(set)
+        # view -> the explores that use it and the name it has there
+        self.uses: dict[str, list[tuple[ExploreNames, str]]] = defaultdict(list)
+        for names in self.explores.values():
+            if not names.explore.extension_required:
+                for alias, view in names.view_of.items():
+                    self.uses[view].append((names, alias))
+
+    def build(self) -> None:
+        location = Origin(self.model.name, self.model.file, 1, 1)
+        self._node(self.id, "model", self.model.name, None, (location,))
+        for fields in self.views.values():
+            self._view(fields)
+        for names in self.explores.values():
+            self._explore(names)
+        self._report_problems()
+
+    def edges(self) -> list[Edge]:
+        result: list[Edge] = []
+        for (source, kind, target), link in self.links.items():
+            attrs = dict(link.attrs)
+            if link.via:
+                attrs["via"] = sorted(link.via)
+            if link.explores:
+                attrs["explores"] = sorted(link.explores)
+            if link.via and link.commented:
+                attrs["in_sql_comment"] = True
+            locations = sorted(link.locations, key=lambda o: (o.file, o.start_line, o.end_line))
+            result.append(
+                Edge(source, target, kind, link.ordinal, link.resolved, tuple(locations), attrs)
+            )
+        return result
+
+    # --- views and fields ---
+
+    def _view(self, fields: ViewFields) -> None:
+        view = fields.view
+        view_id = self._id("view", view.name)
+        derived = next(iter(blocks(view.items, "derived_table")), None)
+        attrs = _attrs((*view.items, *(derived.items if derived else ())))
+        kind = "view"
+        if derived:
+            native = bool(blocks(derived.items, "explore_source"))
+            attrs["derived_table_kind"] = "native" if native else "sql"
+            keys = {item.key for item in derived.items}
+            kind = "pdt" if keys & set(_PERSISTENCE) else "view"
+        if view.extension_required:
+            attrs["extension_required"] = True
+        self._node(view_id, kind, view.name, self.id, view.origins, attrs=attrs)
+        self._link(self.id, "includes", view_id, view.origins[0])
+        self._extends(view, view_id, "view")
+        self._tables(view, view_id, derived)
+
+        for block in (*fields.written.values(), *fields.groups.values()):
+            self._field(fields, block)
+        for field in fields.generated.values():
+            group = fields.groups[field.group]
+            field_id = self._id("view", view.name, "dimension", field.name)
+            group_id = self._id("view", view.name, "dimension_group", field.group)
+            part = "interval" if param(group.items, "type") == "duration" else "timeframe"
+            own = _own(group.origins, view.name)
+            self._node(
+                field_id,
+                "dimension",
+                field.name,
+                view_id,
+                own,
+                origin="generated",
+                attrs={part: field.part},
+            )
+            self._link(field_id, "derives_from", group_id, own[0])
+        for clash in fields.clashes:
+            origin = fields.groups[clash.group].origins[-1]
+            message = f"'{clash.name}' is defined twice in '{origin.owner}'"
+            self._report("LKML-E004", origin, message)
+
+    def _field(self, fields: ViewFields, block: ResolvedBlock) -> None:
+        view, name = fields.view, block.name or ""
+        view_id = self._id("view", view.name)
+        field_id = self._id("view", view.name, block.key, name)
+        attrs = _attrs(block.items)
+        inherited = all(o.owner != view.name for o in block.origins)
+        for i, parent in enumerate(view.parents):
+            parent_block = self._find_block(parent.name, block)
+            if parent_block is None:
+                continue
+            parent_id = self._id("view", parent.name, block.key, name)
+            self._link(field_id, "extends", parent_id, parent.origin, ordinal=i)
+            overrides = _overrides(parent_block, block)
+            if overrides:
+                self.links[field_id, "extends", parent_id].attrs["overrides"] = overrides
+            if inherited:
+                attrs["inherited_from"] = parent_id  # the last parent wins
+        origin = "inherited" if inherited else "defined"
+        own = _own(block.origins, view.name)
+        self._node(field_id, block.key, name, view_id, own, origin=origin, attrs=attrs)
+        for reference in find_references(block.items):
+            self._field_reference(fields, block, field_id, reference)
+
+    def _find_block(self, view: str, like: ResolvedBlock) -> ResolvedBlock | None:
+        fields = self.views[view]
+        found = (fields.groups if like.key == "dimension_group" else fields.written).get(
+            like.name or ""
+        )
+        return found if found and found.key == like.key else None
+
+    def _tables(self, view: ResolvedObject, view_id: str, derived: ResolvedBlock | None) -> None:
+        table = next((i for i in view.items if i.key == "sql_table_name"), None)
+        if isinstance(table, ResolvedParam):
+            self._table(view_id, " ".join(table.value.split()), table.origins[-1])
+            if derived:
+                self._two_sources(view, table.origins[-1], derived.origins[-1])
+        if derived is None:
+            if table is None and not view.extension_required:
+                self._table(view_id, view.name, view.origins[0], implicit=True)
+            return
+        for source in blocks(derived.items, "explore_source"):
+            name = source.name or ""
+            if name in self.explores:
+                target = self._id("explore", name)
+                self._link(view_id, "derives_from", target, source.origins[-1])
+            else:
+                self._missing(view_id, "derives_from", "explore", name, source.origins[-1])
+        for reference in find_references(derived.items):
+            if not self._table_reference(view_id, "derives_from", reference):
+                # A derived table is not part of an explore, so nothing gives the name a meaning
+                self._unclear(reference, "inside a derived table")
+
+    def _two_sources(self, view: ResolvedObject, table: Origin, derived: Origin) -> None:
+        both = "both sql_table_name and derived_table"
+        if table.owner == derived.owner:
+            self._report("LKML-E006", table, f"View '{table.owner}' has {both}")
+        elif view.name in (table.owner, derived.owner):
+            message = (
+                f"View '{view.name}' has {both}, one of them through extends. "
+                "Looker's documentation does not say which is used"
+            )
+            own = table if table.owner == view.name else derived
+            self._report("LKML-I003", own, message)
+
+    def _table(self, view_id: str, name: str, origin: Origin, implicit: bool = False) -> None:
+        table_id = f"table:{name}"
+        self._node(table_id, "table", name, None, ())
+        self._link(view_id, "derives_from", table_id, origin)
+        if implicit:
+            self.links[view_id, "derives_from", table_id].attrs["implicit"] = True
+
+    # --- explores ---
+
+    def _explore(self, names: ExploreNames) -> None:
+        explore = names.explore
+        explore_id = self._id("explore", explore.name)
+        attrs = _attrs(explore.items)
+        if explore.extension_required:
+            attrs["extension_required"] = True
+        self._node(explore_id, "explore", explore.name, self.id, explore.origins, attrs=attrs)
+        self._extends(explore, explore_id, "explore")
+        self._uses_view(names, explore_id, names.view_of[names.base], explore.origins[0])
+        for reference in find_references(explore.items):
+            # In these, a name without a view belongs to the explore's own view
+            in_filter = reference.via in ("always_filter", "conditionally_filter")
+            scope = names.base if in_filter else None
+            self._explore_reference(names, explore_id, reference, scope)
+
+        for name, join in names.joins.items():
+            join_id = f"{explore_id}.join:{name}"
+            own = _own(join.origins, explore.name)
+            inherited = all(o.owner != explore.name for o in join.origins)
+            origin = "inherited" if inherited else "defined"
+            attrs = _attrs(join.items)
+            if "type" in attrs:
+                attrs["join_type"] = attrs.pop("type")
+            self._node(join_id, "join", name, explore_id, own, origin=origin, attrs=attrs)
+            self._link(explore_id, "joins", join_id, own[0])
+            self._uses_view(names, join_id, param(join.items, "from") or name, own[0])
+            for reference in find_references(join.items):
+                self._explore_reference(names, join_id, reference, None)
+            self._join_params(names, join_id, join)
+
+    def _join_params(self, names: ExploreNames, join_id: str, join: ResolvedBlock) -> None:
+        for item in join.items:
+            origin = item.origins[-1]
+            if isinstance(item, ResolvedParam) and item.key == "foreign_key":
+                reference = Reference(item.value, item.key, origin)
+                self._explore_reference(names, join_id, reference, names.base)
+                view = names.view_of[join.name or ""]
+                fields = self.views.get(view)
+                key = fields.primary_key() if fields else None
+                if fields and key:
+                    target = self._id("view", view, "dimension", key)
+                    self._add(join_id, "references", target, reference)
+                elif fields and not self._is_template(join_id):
+                    message = f"foreign_key needs a primary key in view '{view}', which has none"
+                    self._report("LKML-W001", origin, message)
+            elif item.key == "required_joins" and not isinstance(
+                item, ResolvedBlock | ResolvedParam
+            ):
+                for name in item.values:
+                    if name in names.joins:
+                        target = f"{self._id('explore', names.explore.name)}.join:{name}"
+                        reference = Reference(name, item.key, origin)
+                        self._add(join_id, "references", target, reference)
+                    else:
+                        self._missing(join_id, "references", "join", name, origin)
+
+    def _uses_view(self, names: ExploreNames, source: str, view: str, origin: Origin) -> None:
+        if view in self.views:
+            self._link(source, "joins", self._id("view", view), origin)
+        else:
+            self._missing(source, "joins", "view", view, origin)
+
+    def _extends(self, target: ResolvedObject, target_id: str, kind: str) -> None:
+        for i, parent in enumerate(target.parents):
+            parent_id = self._id(kind, parent.name)
+            self._link(target_id, "extends", parent_id, parent.origin, ordinal=i)
+
+    # --- references ---
+
+    def _field_reference(
+        self, fields: ViewFields, block: ResolvedBlock, source: str, reference: Reference
+    ) -> None:
+        if self._table_reference(source, "references", reference):
+            return
+        view = fields.view
+        parts = reference.text.split(".")
+        if reference.via == "suggest_dimension" and param(block.items, "suggest_explore"):
+            self._suggestion(block, source, reference)
+            return
+        if len(parts) == 1:
+            answer = self._lookup(view.name, parts[0], reference)
+            if answer.missing.startswith("view "):
+                answer = _Answer(None, f"there is no field '{parts[0]}'")
+            name = f"{view.name}.{parts[0]}"
+            self._answer(source, reference, answer, name, found_in={view.name})
+            return
+        if len(parts) != 2:
+            self._problem("LKML-W001", reference, f"'{reference.text}' is not a field name", "")
+            return
+        alias, name = parts
+        uses = self.uses.get(view.name, [])
+        if not uses:
+            if alias == view.name:
+                answer = self._lookup(alias, name, reference)
+                self._answer(source, reference, answer, reference.text)
+            elif not view.extension_required:
+                message = (
+                    f"'{reference.text}' cannot be linked, because no explore uses view "
+                    "{places}. The name of a view in a reference depends on the explore"
+                )
+                self._problem("LKML-I004", reference, message, view.name)
+            return
+        names = fields.names_from(block)
+        answers: dict[_Answer, set[str]] = defaultdict(set)
+        for explore, own_alias in uses:
+            included = explore.includes(own_alias, names)
+            own_view = view.name if included else None
+            answer = self._in_explore(explore, alias, name, reference, own_view)
+            if answer.target or included:
+                answers[answer].add(explore.explore.name)
+        everywhere = len(answers) == 1 and len(next(iter(answers.values()))) == len(
+            {explore.explore.name for explore, _ in uses}
+        )
+        for answer, found_in in answers.items():
+            only_in = None if everywhere else found_in
+            self._answer(
+                source, reference, answer, reference.text, only_in=only_in, found_in=found_in
+            )
+
+    def _suggestion(self, block: ResolvedBlock, source: str, reference: Reference) -> None:
+        """``suggest_dimension`` with ``suggest_explore``: the name belongs to that explore."""
+        explore = param(block.items, "suggest_explore") or ""
+        alias, _, name = reference.text.rpartition(".")
+        if explore not in self.explores:
+            self._missing(source, "references", "explore", explore, reference.origin)
+        elif not alias:
+            self._unclear(reference, "without a view name when suggest_explore is set")
+        else:
+            answer = self._in_explore(self.explores[explore], alias, name, reference)
+            self._answer(source, reference, answer, reference.text, found_in={explore})
+
+    def _explore_reference(
+        self, names: ExploreNames, source: str, reference: Reference, scope: str | None
+    ) -> None:
+        if self._table_reference(source, "references", reference):
+            return
+        alias, _, name = reference.text.rpartition(".")
+        alias = alias or scope or ""
+        if not alias:
+            self._unclear(reference, "without a view name in an explore")
+            return
+        answer = self._in_explore(names, alias, name, reference)
+        self._answer(source, reference, answer, f"{alias}.{name}", found_in={names.explore.name})
+
+    def _in_explore(
+        self,
+        names: ExploreNames,
+        alias: str,
+        name: str,
+        reference: Reference,
+        own_view: str | None = None,
+    ) -> _Answer:
+        view = names.view_of.get(alias)
+        if view is None and alias == own_view:
+            # The docs say to use the join's name, but not what happens to the view's own name
+            message = (
+                f"'{reference.text}' uses the view's own name, but it is joined under another "
+                "name in {places}. Looker's documentation does not say if this works"
+            )
+            self._problem("LKML-I003", reference, message, names.explore.name)
+            view = own_view
+        if view is None:
+            return _Answer(None, f"there is no view or join named '{alias}'")
+        if view not in self.views:
+            return _Answer(None)  # already reported at the join
+        return self._lookup(view, name, reference)
+
+    def _lookup(self, view: str, name: str, reference: Reference) -> _Answer:
+        fields = self.views[view]
+        key = fields.key_of(name)
+        if key:
+            return _Answer(self._id("view", view, key, name))
+        if name in fields.groups:
+            if reference.via == "order_by_field":
+                return _Answer(self._id("view", view, "dimension_group", name))
+            return _Answer(None, f"'{name}' is a dimension group, so it needs a timeframe")
+        if fields.is_unclear(name):
+            self._unclear(reference, "for this dimension group")
+            return _Answer(None)
+        return _Answer(None, f"view '{view}' has no field '{name}'")
+
+    def _table_reference(self, source: str, kind: str, reference: Reference) -> bool:
+        view, _, last = reference.text.rpartition(".")
+        if last != _TABLE_NAME or not view:
+            return False
+        if view in self.views:
+            self._add(source, kind, self._id("view", view), reference)
+        elif reference.in_sql_comment:
+            self._unclear(reference, "in a SQL comment")
+        else:
+            self._missing(source, kind, "view", view, reference.origin)
+        return True
+
+    def _answer(  # noqa: PLR0913
+        self,
+        source: str,
+        reference: Reference,
+        answer: _Answer,
+        name: str,
+        *,
+        only_in: set[str] | None = None,
+        found_in: Iterable[str] = (),
+    ) -> None:
+        """Add the link, or an unresolved link and its problem."""
+        if answer.target:
+            self._add(source, "references", answer.target, reference, only_in)
+            return
+        if self._is_template(source):
+            return
+        target = f"{self.id}.unresolved:field:{name}"
+        self._node(target, "unresolved", name, self.id, (), origin="unresolved")
+        self._add(source, "references", target, reference, only_in, resolved=False)
+        if not answer.missing:
+            return
+        if reference.in_sql_comment:
+            self._unclear(reference, "in a SQL comment")
+            return
+        message = f"'{reference.text}' is a broken link: {answer.missing}"
+        places = sorted(found_in)
+        if not places:
+            self._problem("LKML-W001", reference, message, "")
+        for place in places:
+            self._problem("LKML-W001", reference, message + " in {places}", place)
+
+    def _add(  # noqa: PLR0913
+        self,
+        source: str,
+        kind: str,
+        target: str,
+        reference: Reference,
+        only_in: set[str] | None = None,
+        *,
+        resolved: bool = True,
+    ) -> None:
+        self._link(source, kind, target, reference.origin, resolved=resolved)
+        link = self.links[source, kind, target]
+        link.via.add(reference.via)
+        link.commented = link.commented and reference.in_sql_comment
+        if only_in is None:
+            link.explores = None
+        elif link.explores is not None:
+            link.explores |= only_in
+
+    # --- building blocks ---
+
+    def _id(self, *parts: str) -> str:
+        """``_id("view", "a", "dimension", "b")`` -> ``model:m.view:a.dimension:b``"""
+        pairs = zip(parts[::2], parts[1::2], strict=True)
+        return ".".join([self.id, *(f"{kind}:{name}" for kind, name in pairs)])
+
+    def _node(  # noqa: PLR0913
+        self,
+        node_id: str,
+        kind: str,
+        name: str,
+        parent: str | None,
+        locations: tuple[Origin, ...],
+        *,
+        origin: str = "defined",
+        attrs: Attrs | None = None,
+    ) -> None:
+        self.nodes.setdefault(
+            node_id, Node(node_id, kind, name, parent, origin, locations, attrs or {})
+        )
+
+    def _link(  # noqa: PLR0913
+        self,
+        source: str,
+        kind: str,
+        target: str,
+        origin: Origin,
+        *,
+        ordinal: int = 0,
+        resolved: bool = True,
+    ) -> None:
+        link = self.links.setdefault((source, kind, target), _Link(resolved, ordinal))
+        link.locations.add(origin)
+
+    def _is_template(self, node_id: str) -> bool:
+        """Whether a node is in an ``extension: required`` object, which may be incomplete."""
+        node = self.nodes[node_id]
+        while node.parent and node.parent != self.id:
+            node = self.nodes[node.parent]
+        return bool(node.attrs.get("extension_required"))
+
+    def _missing(self, source: str, kind: str, what: str, name: str, origin: Origin) -> None:
+        if self._is_template(source):
+            return
+        target = f"{self.id}.unresolved:{what}:{name}"
+        self._node(target, "unresolved", name, self.id, (), origin="unresolved")
+        self._link(source, kind, target, origin, resolved=False)
+        message = f"{what.capitalize()} '{name}' is not in model '{self.model.name}'"
+        self._report("LKML-W001", origin, message)
+
+    def _unclear(self, reference: Reference, where: str) -> None:
+        message = (
+            f"Looker's documentation does not say what '{reference.text}' means {where}, "
+            "so it is not linked"
+        )
+        self._problem("LKML-I003", reference, message, "")
+
+    def _problem(self, code: str, reference: Reference, message: str, place: str) -> None:
+        origin = reference.origin
+        self.problems[code, origin.file, origin.start_line, message].add(place)
+
+    def _report_problems(self) -> None:
+        for (code, file, line, message), places in self.problems.items():
+            origin = Origin("", file, line, line)
+            self._report(code, origin, message.replace("{places}", _some(sorted(places))))
+
+    def _report(self, code: str, origin: Origin, message: str) -> None:
+        severity = {"E": Severity.ERROR, "W": Severity.WARNING, "I": Severity.INFO}[code[5]]
+        self.diagnostics.add(Diagnostic(code, severity, origin.file, origin.start_line, message))
+
+
+def _some(names: list[str], limit: int = 5) -> str:
+    shown = ", ".join(f"'{name}'" for name in names[:limit])
+    return shown + (f" and {len(names) - limit} more" if len(names) > limit else "")
+
+
+def _own(origins: tuple[Origin, ...], owner: str) -> tuple[Origin, ...]:
+    """The places inside the object itself, or the winning inherited one."""
+    return tuple(o for o in origins if o.owner == owner) or origins[-1:]
+
+
+def _attrs(items: tuple[Resolved, ...]) -> Attrs:
+    attrs: Attrs = {}
+    sql: list[tuple[str, str]] = []
+    for item in items:
+        if not isinstance(item, ResolvedParam):
+            continue
+        if item.key in _FLAGS:
+            attrs[item.key] = item.value == "yes"
+        elif item.key in _TEXTS:
+            attrs[item.key] = item.value
+        elif item.key.startswith("sql"):
+            sql.append((item.key, re.sub(r"\s+", " ", item.value)))
+    if sql:
+        text = json.dumps(sorted(sql))
+        attrs["sql_hash"] = hashlib.sha256(text.encode()).hexdigest()[:16]
+    return attrs
+
+
+def _overrides(parent: ResolvedBlock, child: ResolvedBlock) -> list[str]:
+    """Parameters whose value in the child no longer contains the parent's."""
+    keys = {item.key for item in child.items}
+    found: list[str] = []
+    for key in sorted(keys):
+        old = [i for i in parent.items if i.key == key]
+        new = [i for i in child.items if i.key == key]
+        kept = {o for item in new for o in item.origins}
+        if new != old and (not old or any(not set(i.origins) <= kept for i in old)):
+            found.append(key)
+    return found
