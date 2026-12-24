@@ -105,7 +105,7 @@ text{font-family:-apple-system,"Segoe UI",system-ui,sans-serif}
 <script>
 /* =====================================================================
    ENGINE  (no DOM below this line until the UI marker)
-   Mirrors the specs: node ids (01), resolver rules (02), selectors (03)
+   Mirrors docs/designs: graph.md, lookml-rules.md, commands.md
    ===================================================================== */
 const FIELD_KINDS = new Set(['dimension','measure','dimension_group']);
 const isField = n => !!n && FIELD_KINDS.has(n.kind);
@@ -295,7 +295,7 @@ function finalize(G){
   return G;
 }
 
-/* ---- selector engine (spec 03 §3) ---- */
+/* ---- selector engine (docs/designs/commands.md §3) ---- */
 class SelErr extends Error{}
 const KIND_ALIAS={view:['view','pdt'],pdt:['pdt'],explore:['explore'],dimension:['dimension','dimension_group'],measure:['measure'],
   table:['table'],dashboard:['dashboard'],datagroup:['datagroup'],dimension_group:['dimension_group']};
@@ -341,7 +341,7 @@ function evalSelector(G,str,opt={}){
   return {nodes,roles,warn,mode,terms};
 }
 
-/* ---- canonical JSON (spec 01) ---- */
+/* ---- canonical JSON (docs/designs/graph.md) ---- */
 function canonical(G){
   const nodes=[...G.nodes.values()].filter(n=>n.origin!=='unresolved').sort((a,b)=>a.id<b.id?-1:1).map(n=>{
     const L=G.loc.get(n.id);
@@ -366,7 +366,7 @@ function toMermaid(G,res){
   return L.concat([...links].sort()).join('\n');
 }
 
-/* ---- git diff engine (spec 04, v0.3) ---- */
+/* ---- git diff engine (docs/designs/diff.md, v0.3) ---- */
 function diffGraphs(Gb,Gh){
   const U={nodes:new Map(),edges:[],loc:new Map(),files:new Map(),diags:Gh.diags}, st=new Map();
   const outKey=(G,id)=>(G.ao.get(id)||[]).map(x=>x.to+'|'+x.e.k).sort().join(',');
@@ -467,7 +467,7 @@ const S={showLegend:false,showChg:window.innerWidth>=1700,mode:'explore',sel:'2+
 const curG=()=>S.mode==='diff'?GU:GH;
 const codeG=()=>S.mode==='diff'&&S.side==='base'?GB:GH;
 
-/* ---------- bridge log (JSON-RPC, spec 03 §4) ---------- */
+/* ---------- bridge log (JSON-RPC, docs/designs/commands.md §4) ---------- */
 function bridge(method,params,result){
   S.bridge.push({t:new Date().toLocaleTimeString([], {hour12:false}),ms:(1+Math.random()*7).toFixed(1),method,params,result});
   if(S.bridge.length>30) S.bridge.shift(); if(S.btab==='bridge') renderBottom();
@@ -803,16 +803,16 @@ function renderBottom(){
       S.term.map(x=>x).join('')+`<div id="tin"><span class="prompt">$</span><input type="text" id="tcmd" placeholder="type a command, e.g. lkml-graph select +view:orders  (↑ for history)" spellcheck="false"></div>`;
     b.scrollTop=b.scrollHeight; const i=$('#tcmd'); if(i&&S._focusTerm){ i.focus(); S._focusTerm=false; }
   } else if(S.btab==='bridge'){
-    b.innerHTML=`<span class="dim">Extension ⇄ Python engine over stdio, JSON-RPC 2.0 (spec 03 §4). Every click in the editor or graph below becomes one of these calls.</span>\n`+
+    b.innerHTML=`<span class="dim">Extension ⇄ Python engine over stdio, JSON-RPC 2.0 (docs/designs/commands.md §4). Every click in the editor or graph below becomes one of these calls.</span>\n`+
       (S.bridge.length?S.bridge.slice().reverse().map(m=>`<span class="dim">${m.t} +${m.ms}ms</span> <span class="prompt">→</span> <b>${m.method}</b> ${esc(JSON.stringify(m.params))}\n<span class="dim">            ←</span> ${esc(JSON.stringify(m.result))}\n`).join(''):'<span class="dim">(no traffic yet — click a line in the editor)</span>');
   } else if(S.btab==='problems'){
-    b.innerHTML=GH.diags.length?GH.diags.map(d=>`<span class="warn">${d.sev}</span> ${d.code}  <a data-file="${d.file}" data-line="${d.line}">${d.file}:${d.line}</a>  ${esc(d.msg)}`).join('\n')+'\n\n<span class="dim">Unresolved references never crash the scan — they become diagnostics + dashed red nodes (spec 02 §0).</span>':'No problems.';
+    b.innerHTML=GH.diags.length?GH.diags.map(d=>`<span class="warn">${d.sev}</span> ${d.code}  <a data-file="${d.file}" data-line="${d.line}">${d.file}:${d.line}</a>  ${esc(d.msg)}`).join('\n')+'\n\n<span class="dim">Unresolved references never crash the scan — they become diagnostics + dashed red nodes (docs/designs/lookml-rules.md §0).</span>':'No problems.';
   } else if(S.btab==='pr'){
     const s=diffSummary(GU,'origin/main','HEAD'); b.innerHTML=`<span class="dim">What the CI job would post on the pull request (<code>lkml-graph diff --format markdown</code>, exit code 1 with <code>--fail-on broken</code>):</span>\n\n${esc(s.md)}`;
   } else {
     b.innerHTML=`<b>How to read this demo</b>
 1) <b>Explore</b>: click any line in the editor (or a lens like "show lineage"). The graph follows the cursor — the same thing the VS Code extension does via <i>graph/nodeAt</i>. Change the ↑/↓ depth or type a selector such as <b>+view:orders</b>, <b>view:customers+</b>, <b>2+measure:orders.total_revenue+2</b>.
-2) Note the <span class="k">↳</span> inherited rows: <i>orders</i> and <i>orders_eu</i> extend <i>base_orders</i>, so each gets its own copy of the fields (spec 01/02), and <i>${'${amount}'}</i> in the parent resolves in the child's context.
+2) Note the <span class="k">↳</span> inherited rows: <i>orders</i> and <i>orders_eu</i> extend <i>base_orders</i>, so each gets its own copy of the fields (docs/designs), and <i>${'${amount}'}</i> in the parent resolves in the child's context.
 3) <b>ERD</b>: joins, relationships and sql_on keys for an explore.
 4) <b>Git Impact Diff</b>: a sample PR changes <i>base_orders.amount</i>, adds <i>tax</i>/<i>avg_order_value</i>, and deletes <i>orders.fx_rate</i> (still used by <i>amount_usd</i> → broken reference). <i>orders_eu.amount</i> overrides the sql, so it is <b>not</b> impacted.
 5) <b>Terminal</b> runs the same engine as the CLI. Run <i>scan</i> twice, then <i>touch</i> a file and scan again to see the incremental cache.

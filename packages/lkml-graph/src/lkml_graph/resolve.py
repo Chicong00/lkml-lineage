@@ -1,7 +1,7 @@
 """Apply ``extends`` and refinements: the final views and explores of one model.
 
-The rules, and the Looker pages they come from, are in docs/specs/02 section 3. Every value
-remembers which definitions it was written in, so later steps can link to the code and compare
+The rules, and the Looker pages they come from, are in docs/designs/lookml-rules.md section 3. Every
+value remembers which definitions it was written in, so later steps can link to the code and compare
 versions.
 """
 

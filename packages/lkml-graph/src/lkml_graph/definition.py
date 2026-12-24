@@ -1,4 +1,4 @@
-"""What an object is made of, so that two versions of it can be compared (docs/specs/04).
+"""What an object is made of, so that two versions of it can be compared (docs/designs/diff.md).
 
 Each parameter becomes a fingerprint, together with where it was written and whether it can change
 a value. Spaces and SQL comments are left out of the fingerprint.

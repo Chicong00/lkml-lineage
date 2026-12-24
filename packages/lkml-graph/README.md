@@ -1,8 +1,8 @@
 # lkml-graph
 
-See what depends on what in a LookML project, and what a change affects.
+Open-source lineage for LookML: see what depends on what, and what a change affects.
 
-```
+```sh
 uv tool install "git+https://github.com/Chicong00/LookML-Lineage-CLI#subdirectory=packages/lkml-graph"
 ```
 
@@ -14,4 +14,4 @@ uv tool install "git+https://github.com/Chicong00/LookML-Lineage-CLI#subdirector
 
 It reads local files and needs no access to Looker. This is an early version.
 
-[Guide](https://github.com/Chicong00/LookML-Lineage-CLI/blob/main/docs/guide.md) · [Project](https://github.com/Chicong00/LookML-Lineage-CLI)
+[Project](https://github.com/Chicong00/LookML-Lineage-CLI) · [Docs](https://github.com/Chicong00/LookML-Lineage-CLI/blob/main/docs/README.md)

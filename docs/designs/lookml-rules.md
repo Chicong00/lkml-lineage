@@ -1,11 +1,13 @@
-# 02: LookML Edge Cases and Resolver Behavior
+# LookML rules
 
-Status: **Draft.** Rules that describe how Looker behaves link to the documentation page that says so. Behavior the documentation does not settle is marked **[OPEN]**: it is not implemented until it has been confirmed in a real Looker instance.
+*Built, except where noted.*
+
+How the tool reads LookML: `include`, `extends`, refinements, derived tables, references and Liquid. Rules that describe how Looker behaves link to the documentation page that says so. Behavior the documentation does not settle is marked **[OPEN]**: it is not implemented until it has been confirmed in a real Looker instance.
 
 The fixed lists of Looker keywords behind these rules are in one file, [looker_rules.py](../../packages/lkml-graph/src/lkml_graph/looker_rules.py), each with the page that defines it. A keyword that Looker adds later is not understood until it is added there: a new Liquid variable is reported as `I001`, but a new parameter that names a field is missed without a message.
 
 ## 0. Global rule: never crash
-Every failure becomes a diagnostic; the scan continues. Parse errors are per file: the file contributes no nodes, and one diagnostic `LKML-E001` is emitted with the line of the problem. Exit code policy is in spec 03.
+Every failure becomes a diagnostic; the scan continues. Parse errors are per file: the file contributes no nodes, and one diagnostic `LKML-E001` is emitted with the line of the problem. Exit code policy is in [commands](commands.md).
 
 `LKML-E001` covers every way `lkml` (v1.3.7) can fail, not only its `SyntaxError`: a single `;` (it loops forever), an unexpected `}` (it silently ignores the rest of the file), a missing `;;` or closing quote (`IndexError`), a parameter set twice in one block (`KeyError`), and files that cannot be read or are not UTF-8. Windows line endings and a byte order mark are accepted.
 
@@ -56,7 +58,7 @@ Every failure becomes a diagnostic; the scan continues. Parse errors are per fil
 - Files that include each other are reported as `W004` when both includes name the file directly. Wildcards often match back by accident, so those are not reported.
 - `**` must be a whole folder name (`/views/**/*.view`). Anything else is `E002`, because its meaning is not documented.
 
-**Imported projects** are downloaded by `lkml-graph deps` (spec 03), never during a scan:
+**Imported projects** are downloaded by `lkml-graph deps` ([commands](commands.md)), never during a scan:
 - The version of a `remote_dependency` is the commit in `manifest_lock.lkml`, or `ref` when that is a full commit SHA. With neither, or when the two files disagree, the command stops: we never pick a version.
 - Only `https://`, `ssh://` and `user@host:path` addresses are accepted, as in Looker. Git's other transports can run commands, and the address comes from the repository being scanned.
 - A `local_dependency` has no address. The user gives its folder with `--local NAME=PATH`.

@@ -2,7 +2,7 @@
 
 LookML can only be understood by knowing its keywords, so these lists have to be kept up to date
 by hand. The pages were read from 2026-12-22 to 2026-12-24. How the keywords are used is explained
-in docs/specs/02-lookml-edge-cases.md.
+in docs/designs/lookml-rules.md.
 
 "Seen in Looker" marks the few rules that Looker's documentation does not give, or gives
 differently. They come from a test in a real Looker instance.

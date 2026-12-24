@@ -1,4 +1,4 @@
-"""List a comparison as plain text (docs/specs/04 section 4). It states facts and judges nothing."""
+"""List a comparison as plain text (docs/designs/diff.md section 4). It only states facts."""
 
 from __future__ import annotations
 

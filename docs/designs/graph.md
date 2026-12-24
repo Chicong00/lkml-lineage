@@ -1,13 +1,15 @@
-# 01: Graph Schema
+# Graph
 
-Status: **Draft** until v0.1 ships. Schema version: `1`.
+*Built, except where noted. Schema version `1`. It can still change before the first release.*
+
+What a node and a link are, how ids are made, and the JSON that `lkml-graph scan --out` writes.
 
 The same format as a [JSON Schema](../../packages/lkml-graph/src/lkml_graph/graph.schema.json) (draft 2020-12), for programs and AI agents that read the graph. It is part of the installed package. It describes every property, kind and attribute that the tool writes today, and accepts unknown ones (principle 4).
 
 ## 1. Principles
 1. **Deterministic**: same input files -> byte-identical JSON (sorted keys, sorted arrays, `\n` line endings, no timestamps, no absolute paths, no coordinates).
 2. **Definition vs usage**: a field is identified by where it is *defined* (view), never by the explore alias that uses it. Explore aliases are separate nodes (`join` scope), linked by edges.
-3. **Never crash on bad input**: unresolved references become `unresolved` edges/diagnostics (see spec 02).
+3. **Never crash on bad input**: unresolved references become `unresolved` edges/diagnostics (see [LookML rules](lookml-rules.md)).
 4. **Forward-compatible**: unknown node/edge `kind` values must be ignored by consumers; `schema_version` bumps only on breaking changes.
 
 ## 2. Top-level document
@@ -78,12 +80,12 @@ Direction convention: **edge points from dependent to dependency** (`A -> B` mea
 | kind | source -> target | notes |
 |---|---|---|
 | `includes` | model -> view | the model's includes reach the file that defines the view |
-| `extends` | view/explore -> parent; **also field -> parent field** for every inherited or overridden field | `ordinal` = position in `extends: [a,b]` list. Field-level edges make impact propagate: changing a parent field impacts every child copy that does not override it. `attrs.overrides` lists the parameters whose parent value is no longer used; those stop the chain (spec 04). A parameter that inserts `${EXTENDED}` still contains the parent's value, so it is not listed. |
+| `extends` | view/explore -> parent; **also field -> parent field** for every inherited or overridden field | `ordinal` = position in `extends: [a,b]` list. Field-level edges make impact propagate: changing a parent field impacts every child copy that does not override it. `attrs.overrides` lists the parameters whose parent value is no longer used; those stop the chain ([diff](diff.md)). A parameter that inserts `${EXTENDED}` still contains the parent's value, so it is not listed. |
 | `refines` | *(reserved, not emitted in v0.x)* | Refinements are recorded as `extra_locations` on the refined node, not as edges. |
 | `joins` | explore -> its base view; explore -> join node; join node -> view (`from`/name) | `relationship`, `join_type` and `sql_hash` are on the join node |
 | `derives_from` | view -> `table` ; pdt -> pdt/view/explore (`explore_source`) ; generated field -> group | `attrs.implicit: true` when the view has no `sql_table_name`, so its own name is the table. `attrs.conditional: true`: only inside a Liquid branch |
-| `references` | field/set/view/join/explore -> field/set/view; view/explore/model -> datagroup | hard dependency, from `${}` in SQL or a parameter that names the target (spec 02 §4, §5 and §10). Some never reach the SQL, such as `drill_fields`: `attrs.via` tells them apart. `attrs.via`: those parameters. `attrs.explores`: set when the link does not hold in every explore that uses the view. `attrs.in_sql_comment: true`: the reference is only in a SQL comment. `attrs.excluded: true`: the target is only named to leave it out (`-field`) |
-| `conditional_ref` | field/join/explore/view -> field/view | Liquid references, and `${}` inside a Liquid branch (spec 02 §6). Same attrs as `references` |
+| `references` | field/set/view/join/explore -> field/set/view; view/explore/model -> datagroup | hard dependency, from `${}` in SQL or a parameter that names the target ([LookML rules](lookml-rules.md) §4, §5 and §10). Some never reach the SQL, such as `drill_fields`: `attrs.via` tells them apart. `attrs.via`: those parameters. `attrs.explores`: set when the link does not hold in every explore that uses the view. `attrs.in_sql_comment: true`: the reference is only in a SQL comment. `attrs.excluded: true`: the target is only named to leave it out (`-field`) |
+| `conditional_ref` | field/join/explore/view -> field/view | Liquid references, and `${}` inside a Liquid branch ([LookML rules](lookml-rules.md) §6). Same attrs as `references` |
 
 An edge found in several places keeps the first in `source_location` and the rest in `extra_locations`.
 
@@ -93,10 +95,10 @@ Unresolved targets: `resolved: false`, target = `unresolved:*` node, plus diagno
 ```json
 { "code": "LKML-E001", "severity": "error|warning|info", "file": "x.view.lkml", "line": 12, "message": "..." }
 ```
-Codes defined in spec 02.
+Codes defined in [LookML rules](lookml-rules.md).
 
 ## 8. Design notes
 - Refinements are location metadata, not edges, to keep the graph readable.
 - Every field is always a node in the JSON; the UI collapses or filters.
-- View and explore ids are model-scoped because Looker only requires their names to be unique [within a model](https://docs.cloud.google.com/looker/docs/reference/param-view-view), and because each model can include different refinements. A view used by two models is therefore two nodes with the same `source_location`. Selectors use `model:name`, or the name alone to match every model (spec 03).
+- View and explore ids are model-scoped because Looker only requires their names to be unique [within a model](https://docs.cloud.google.com/looker/docs/reference/param-view-view), and because each model can include different refinements. A view used by two models is therefore two nodes with the same `source_location`. Selectors use `model:name`, or the name alone to match every model ([commands](commands.md)).
 - A view or explore that no model includes cannot be used in Looker. It gets no node, and its file is listed as `LKML-I002`.

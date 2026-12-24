@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "lkml-graph",
-  "description": "The lineage graph of a LookML project, as written by 'lkml-graph scan --out'. An edge points from the thing that needs something to the thing it needs. New properties, kinds and attributes can be added without a new schema_version, so readers must ignore what they do not know. The rules behind the graph are in docs/specs/01-graph-schema.md.",
+  "description": "The lineage graph of a LookML project, as written by 'lkml-graph scan --out'. An edge points from the thing that needs something to the thing it needs. New properties, kinds and attributes can be added without a new schema_version, so readers must ignore what they do not know. The rules behind the graph are in docs/designs/graph.md.",
   "type": "object",
   "required": [
     "schema_version",
@@ -439,7 +439,7 @@
       ],
       "properties": {
         "code": {
-          "description": "Listed in docs/specs/02-lookml-edge-cases.md.",
+          "description": "Listed in docs/designs/lookml-rules.md.",
           "type": "string",
           "pattern": "^LKML-[EWI][0-9]{3}$"
         },

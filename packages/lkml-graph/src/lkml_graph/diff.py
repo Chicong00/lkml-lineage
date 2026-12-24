@@ -1,4 +1,4 @@
-"""Compare two graphs: what changed, what depends on it, and what is broken (docs/specs/04).
+"""Compare two graphs: what changed, what depends on it, and what is broken (docs/designs/diff.md).
 
 A link points from the thing that needs something to the thing it needs, so a change travels
 against the links.

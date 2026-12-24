@@ -1,6 +1,8 @@
-# 04: Git Impact Diff
+# Diff
 
-Status: **Draft.** Ships in v0.3. The [demo](../demo/index.html) implements these rules on a sample project, except where noted.
+*Built, except dashboards and what is marked as for the editor. The [demo](../demo/index.html) shows an earlier version of these rules.*
+
+What counts as a change, how it travels along the links, and what the pull request text contains.
 
 ## 1. Definitions
 The diff answers one question: **what depends on this change?** Git already shows which text changed, so the diff does not repeat it.

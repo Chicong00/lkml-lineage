@@ -1,4 +1,4 @@
-"""Command line entry point. Commands are added milestone by milestone (see the specs)."""
+"""Command line entry point (docs/designs/commands.md)."""
 
 from __future__ import annotations
 
@@ -108,7 +108,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run the CLI and return the process exit code (see docs/specs/03)."""
+    """Run the CLI and return the process exit code (see docs/designs/commands.md)."""
     parser = build_parser()
     args = parser.parse_args(argv)
     if isinstance(sys.stdout, io.TextIOWrapper):
@@ -287,5 +287,5 @@ def _name_and_path(value: str) -> tuple[str, Path]:
 
 
 def _log(message: str) -> None:
-    # stdout is for data only (docs/specs/03)
+    # stdout is for data only (docs/designs/commands.md)
     print(message, file=sys.stderr)
