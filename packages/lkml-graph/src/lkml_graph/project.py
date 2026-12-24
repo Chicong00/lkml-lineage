@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from lkml_graph import deps
+from lkml_graph.cache import ParseCache
 from lkml_graph.manifest import LOCK, MANIFEST, Dependency, Manifest, read_manifest
 from lkml_graph.model import Diagnostic, ProjectError, Severity
 from lkml_graph.parser import ListParam, Param, ParsedFile, parse_file
@@ -53,14 +54,16 @@ class MissingDependenciesError(ProjectError):
         self.dependencies = dependencies
 
 
-def load_project(root: Path) -> Project:
+def load_project(root: Path, cache: ParseCache | None = None) -> Project:
     """Load the project at ``root``. Problems in its LookML become diagnostics.
+
+    The caller saves the ``cache``.
 
     Raises ProjectError when the project as a whole cannot be loaded.
     """
     if not root.is_dir():
         raise ProjectError(f"Project folder does not exist: {root}")
-    return _Loader(root).load()
+    return _Loader(root, cache).load()
 
 
 def install_dependencies(root: Path) -> list[str]:
@@ -111,8 +114,9 @@ class _IncludeError(Exception):
 
 
 class _Loader:
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, cache: ParseCache | None) -> None:
         self.root = root
+        self.parse_file = cache.parse_file if cache else parse_file
         self.sources: dict[Path, _Source] = {}
         self.parsed: dict[str, ParsedFile] = {}
         self.includes: dict[str, list[_Include]] = {}
@@ -248,7 +252,7 @@ class _Loader:
                 error = Diagnostic("LKML-E001", Severity.ERROR, file.name, 1, message)
                 parsed = ParsedFile(file.name, diagnostics=(error,))
             else:
-                parsed = parse_file(file.source.root / file.path, file.source.root, file.name)
+                parsed = self.parse_file(file.source.root / file.path, file.source.root, file.name)
             self.parsed[file.name] = parsed
             self.diagnostics.update(parsed.diagnostics)
         return self.parsed[file.name]

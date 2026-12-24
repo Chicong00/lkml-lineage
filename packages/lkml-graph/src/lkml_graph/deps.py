@@ -15,6 +15,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from lkml_graph.cache import cache_dir
 from lkml_graph.manifest import Dependency, LocalDependency, RemoteDependency
 from lkml_graph.model import ProjectError
 
@@ -22,14 +23,6 @@ from lkml_graph.model import ProjectError
 # commands. These are also the only ones Looker accepts.
 ALLOWED_PROTOCOLS = "https:ssh"
 _ALLOWED_URL = re.compile(r"(https://|ssh://)[^\s-]\S*|[\w.][\w.-]*@[\w.][\w.-]*:[^\s-]\S*")
-
-
-def cache_dir() -> Path:
-    if override := os.environ.get("LKML_GRAPH_CACHE_DIR"):
-        return Path(override)
-    if local_app_data := os.environ.get("LOCALAPPDATA"):
-        return Path(local_app_data) / "lkml-graph" / "cache"
-    return Path.home() / ".cache" / "lkml-graph"
 
 
 def locate(dependency: Dependency, root: Path) -> Path | None:

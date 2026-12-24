@@ -88,6 +88,11 @@ def parse_file(path: Path, root: Path, name: str | None = None) -> ParsedFile:
         data = path.read_bytes()
     except OSError as error:
         return _failed(file, 1, f"Cannot read file: {error.strerror}")
+    return parse_bytes(data, file)
+
+
+def parse_bytes(data: bytes, file: str) -> ParsedFile:
+    """Parse the content of a file. ``file`` is the name used in diagnostics."""
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError as error:

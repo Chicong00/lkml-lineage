@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from lkml_graph import __version__, deps
+from lkml_graph.cache import ParseCache
 from lkml_graph.graph import Graph, build_graph, to_json
 from lkml_graph.manifest import MANIFEST
 from lkml_graph.model import ProjectError, Severity
@@ -39,6 +40,9 @@ def build_parser() -> argparse.ArgumentParser:
     scan_parser.add_argument(
         "--strict", action="store_true", help="exit with code 4 if there are errors"
     )
+    scan_parser.add_argument(
+        "--no-cache", action="store_true", help="read every file again, and do not store anything"
+    )
 
     deps_parser = commands.add_parser(
         "deps",
@@ -68,7 +72,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         root = args.project or find_project(Path.cwd())
         if args.command == "scan":
-            return _run_scan(root, args.out, args.strict)
+            return _run_scan(root, args.out, args.strict, use_cache=not args.no_cache)
         return _run_deps(root, args.local)
     except ProjectError as error:
         _log(f"error: {error}")
@@ -85,9 +89,12 @@ def find_project(start: Path) -> Path:
     return start
 
 
-def _run_scan(root: Path, out: str | None, strict: bool) -> int:
+def _run_scan(root: Path, out: str | None, strict: bool, *, use_cache: bool) -> int:
     _log(f"Project: {root}")
-    project = load_project(root)
+    cache = ParseCache(root) if use_cache else None
+    project = load_project(root, cache)
+    if cache and (reason := cache.save()):
+        _log(f"warning: the cache was not saved ({reason}). The next scan will not be faster")
     if not project.files:
         raise ProjectError(f"No LookML files found in {root}")
     graph = build_graph(project)

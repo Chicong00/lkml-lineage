@@ -278,32 +278,38 @@ class _Resolver:
 
         ``reported`` is set inside a block that was already reported as undocumented.
         """
-        result = list(base)
+        # Each slot is a place in the result, so that an overridden item keeps its place
+        slots: list[list[Resolved]] = [[item] for item in base]
+        places: dict[tuple[str, str | None], list[int]] = {}
+        for place, item in enumerate(base):
+            places.setdefault(_identity(item), []).append(place)
         additive = rules.ADDITIVE.get(inside, set())
         groups: dict[tuple[str, str | None], list[Resolved]] = {}
         for item in over:
             groups.setdefault(_identity(item), []).append(item)
         for identity, new in groups.items():
             key, name = identity
-            old = [item for item in result if _identity(item) == identity]
+            found = places.get(identity, [])
+            old = [base[place] for place in found]
             if name is None and key in additive:
                 # A shared ancestor can bring the same value in twice
-                result += [item for item in new if item not in old]
+                slots.append([item for item in new if item not in old])
                 continue
             if not old:
-                result += [self._extended(None, item) for item in new]
+                slots.append([self._extended(None, item) for item in new])
                 continue
             unclear = not reported and _is_undocumented(old[0], inside)
             if unclear:
                 self._report_undocumented(new[-1])
+            for place in found:
+                slots[place] = []
             if len(old) == len(new) == 1:
-                merged = [self._combine(old[0], new[0], is_refinement, reported or unclear)]
+                slots[found[0]] = [
+                    self._combine(old[0], new[0], is_refinement, reported or unclear)
+                ]
             else:
-                merged = new
-            position = result.index(old[0])
-            result = [item for item in result if _identity(item) != identity]
-            result[position:position] = merged
-        return tuple(result)
+                slots[found[0]] = new
+        return tuple(item for slot in slots for item in slot)
 
     def _combine(
         self, old: Resolved, new: Resolved, is_refinement: bool, reported: bool

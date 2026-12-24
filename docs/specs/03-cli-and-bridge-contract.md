@@ -21,7 +21,7 @@ Status: **Draft.** Binary name: `lkml-graph`. All commands accept `--project <di
 | 70 | Internal error (bug); stack trace on stderr |
 
 ## 2. Commands
-**`lkml-graph scan [--project DIR] [--out graph.json] [--strict]`**: build the canonical graph (spec 01), then list every problem as `file:line: severity code: message` and count nodes and links. `--out -` writes only the JSON to stdout. The incremental cache is not built yet.
+**`lkml-graph scan [--project DIR] [--out graph.json] [--strict]`**: build the canonical graph (spec 01), then list every problem as `file:line: severity code: message` and count nodes and links. `--out -` writes only the JSON to stdout. Files that did not change since the last scan are read from the cache (§7), which never changes the result; `--no-cache` turns it off.
 
 **`lkml-graph deps [--local NAME=PATH]`**: download the projects that `manifest.lkml` imports, at the exact commit recorded in `manifest_lock.lkml`, into the user-level cache (spec 02 §2). `--local` records the folder of a `local_dependency`, which has no address in the manifest. This is the only command that uses the network. Any command that needs a missing project stops with exit code 3 and says to run `deps`.
 
@@ -100,3 +100,12 @@ Extension resolves the engine in order: `lkmlGraph.enginePath` setting -> bundle
 2. `diff` defaults to `--fail-on none`; CI opts in. `--fail-on broken` is the recommended CI setting.
 3. The graph for a base ref is cached by commit SHA, so a diff only rebuilds the head side.
 4. Box positions a user drags are UI state: kept per view in the editor, cleared by "Reset layout", never written to the repo or the graph JSON.
+
+## 7. Scan cache
+- One JSON file for each scanned project, in the folder `parsed` of the user-level cache. `LKML_GRAPH_CACHE_DIR` moves the whole cache.
+- It holds the parsed content of each file under the SHA-256 of its bytes. File times are never used, so a changed file is always read again. Files with a parse error are not stored.
+- The graph itself is always built from scratch, because one changed file can affect any view.
+- It is ignored and written again when it is damaged (checksum) or was written by another version of the parser.
+- It is not pickle, because loading a changed pickle file can run code.
+- **It contains the LookML of the project, including SQL**, readable only by the user (on Windows, with the permissions of the user's folder). Deleting the folder is always safe: it only makes the next scan slower.
+- If it cannot be written, the scan still succeeds and says so on stderr.
