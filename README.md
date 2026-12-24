@@ -21,7 +21,7 @@ Clone the repo and open [docs/demo/index.html](docs/demo/index.html) in a browse
 
 | Spec | Covers |
 |---|---|
-| [01: Graph schema](docs/specs/01-graph-schema.md) | Nodes, edges, IDs and the JSON format |
+| [01: Graph schema](docs/specs/01-graph-schema.md) | Nodes, edges, IDs and the JSON format ([JSON Schema](packages/lkml-graph/src/lkml_graph/graph.schema.json)) |
 | [02: LookML edge cases](docs/specs/02-lookml-edge-cases.md) | `extends`, refinements, derived tables, Liquid, missing references |
 | [03: CLI and bridge contract](docs/specs/03-cli-and-bridge-contract.md) | Commands, exit codes, selectors, editor protocol |
 | [04: Git impact diff](docs/specs/04-impact-diff.md) | Impact rules and severity levels |
