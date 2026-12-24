@@ -71,7 +71,8 @@ class ViewFields:
         for group in self.groups.values():
             for field in _generate(group):
                 if field.name in self.written or field.name in self.generated:
-                    self.clashes.append(field)
+                    if field.part != "raw" or values(group.items, "timeframes"):
+                        self.clashes.append(field)
                 else:
                     self.generated[field.name] = field
 
@@ -83,16 +84,11 @@ class ViewFields:
 
     def is_unclear(self, name: str) -> bool:
         """Whether Looker's documentation leaves open if ``name`` exists."""
-        for group_name, group in self.groups.items():
-            kind = param(group.items, "type")
-            if kind == "time":
-                if name == f"{group_name}_raw" and not values(group.items, "timeframes"):
-                    return True
-            elif kind != "duration" and (
-                name.startswith(f"{group_name}_") or name.endswith(f"_{group_name}")
-            ):
-                return True
-        return False
+        return any(
+            name.startswith(f"{group_name}_") or name.endswith(f"_{group_name}")
+            for group_name, group in self.groups.items()
+            if param(group.items, "type") not in ("time", "duration")
+        )
 
     def names_from(self, block: ResolvedBlock) -> set[str]:
         """Names under which a written field appears in an explore."""
@@ -110,7 +106,8 @@ class ViewFields:
 def _generate(group: ResolvedBlock) -> Iterator[GeneratedField]:
     name, kind = group.name or "", param(group.items, "type")
     if kind == "time":
-        for part in values(group.items, "timeframes") or DEFAULT_TIMEFRAMES:
+        # raw is not shown in an explore, but ${created_raw} works without timeframes too
+        for part in values(group.items, "timeframes") or (*DEFAULT_TIMEFRAMES, "raw"):
             yield GeneratedField(name if part == "yesno" else f"{name}_{part}", name, part)
     elif kind == "duration":
         for part in values(group.items, "intervals") or ALL_INTERVALS:

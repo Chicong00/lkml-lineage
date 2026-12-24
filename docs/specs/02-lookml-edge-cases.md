@@ -91,6 +91,7 @@ Every failure becomes a diagnostic; the scan continues. Parse errors are per fil
 - Every value keeps its **origins**: the definitions it was written in, with file and lines, the winning one last. A value built with `EXTENDED` has the parent's origins too.
 - `extends`, `extension` and `final` describe the object itself, so a child does not get them.
 - A value that arrives twice through a shared ancestor is kept once.
+- **[OPEN]** Looker's documentation says that the file of a child view must `include` the file of its parent ([source](https://docs.cloud.google.com/looker/docs/reference/param-view-extends)). Whether it is an error when only the model includes both files is not confirmed, so it is not reported.
 - Extending a missing object -> `W002`; the object keeps whatever it defines.
 - Refining a missing object -> `W003`; the refinement is ignored.
 - Extends cycle -> `W004` once; the `extends` that closes the cycle is dropped.
@@ -120,29 +121,45 @@ Grammar: `${view.field}`, `${field}` (same view), `${TABLE}`, `${view.SQL_TABLE_
   - `type: time` generates `<name>_<timeframe>`, except `yesno`, which is referenced as `${<name>}`.
   - `type: duration` generates `<plural interval>_<name>`, for example `days_since_event`. Without `intervals`, all of them are generated: second, minute, hour, day, week, month, quarter, year.
   - `type: time` without `timeframes` generates 18 fields: date, day_of_month, day_of_week, day_of_week_index, day_of_year, hour, hour_of_day, minute, month, month_name, month_num, quarter, quarter_of_year, time, time_of_day, week, week_of_year, year. The page also says "every timeframe option" is added, but a test in Looker (2026-12-22) showed exactly these 18.
-  - **[OPEN]** Whether `${<name>_raw}` works when `timeframes` is omitted. `raw` is never shown in an explore, so that test could not tell.
+  - `${<name>_raw}` also works when `timeframes` is omitted, although `raw` is never shown in an explore: the LookML Validator accepted it (2026-12-22).
 - Any other form is reported as `W001`, never guessed.
 - `${...}` is read from every parameter whose name starts with `sql`.
 - These parameters name a field directly, as `field` or `view.field`: measure `filters`, `required_fields`, `order_by_field` (may name a `dimension_group`), `list_field`, `label_from_parameter`, `suggest_dimension`. With `suggest_explore`, the name belongs to that explore.
 - A field that an explore leaves out with `fields:` is not checked in that explore, which is [Looker's advice](https://docs.cloud.google.com/looker/docs/best-practices/flows/error-unknown-or-inaccessible-field) for avoiding a broken link.
 - `extension: required` objects may be incomplete, so their unresolved references are not reported. Their children are checked.
 - One broken reference is reported once, on the line where it is written, however many children inherit it.
+- A view's own name does not work in an explore that joins it under another name. Looker reports "Inaccessible view" (confirmed 2026-12-22), and we emit `W001`.
+- A working `${...}` inside a SQL comment is linked and marked `in_sql_comment`.
 - If no explore uses the view, `${other.field}` gets `I004` and no edge.
 
 **[OPEN]**, reported as `I003`:
-- A broken reference inside a SQL comment. Working ones are linked and marked `in_sql_comment`.
-- A view's own name in its SQL when the explore joins it under another name. It is linked to the view itself.
+- A broken `${...}` inside a SQL comment.
 - A name without a view in explore-level SQL, in `access_filter`, or in `suggest_dimension` next to `suggest_explore`.
 - Fields of a `dimension_group` without a `type`, or with a type other than `time` and `duration`.
 
 ## 6. Liquid / conditional refs
-**Not implemented yet.** Until then, `${...}` inside a Liquid block is a normal `references` edge and other Liquid references are not reported.
+Based on Looker's [Liquid variable reference](https://docs.cloud.google.com/looker/docs/liquid-variable-reference), [templated filters](https://docs.cloud.google.com/looker/docs/templated-filters) and [parameter](https://docs.cloud.google.com/looker/docs/reference/param-field-parameter) pages, read 2026-12-22.
 
-Detected inside SQL, `html`, `label`, `link`, `required_access_grants`, `sql_always_where`:
-- `{{ view.field._value }}`, `{{ _filters['view.field'] }}`, `_user_attributes` -> `conditional_ref` (target field if it resolves; user attributes ignored).
-- `{% parameter view.p %}`, `{% condition view.f %}`, `{% if view.f._in_query %}` -> `conditional_ref`.
-- `${...}` **inside** a Liquid `{% if %}` block -> `conditional_ref` (not `references`), because it only applies when the branch is taken.
-- Anything else templated with dynamic names (`{{ var }}`) -> `LKML-I001`, no edge.
+**Where Liquid is read:** parameters that start with `sql`, at any level; and in fields `html`, `description`, `label`, `view_label`, `group_label`, `group_item_label`, `link` and `action`. Looker does not support it in the labels of views, explores and joins.
+
+| Form | Edge |
+|---|---|
+| `view.field._value`, `field._value`, and the other field variables, such as `_rendered_value` and `_parameter_value` | `conditional_ref` to the field |
+| `view.field._in_query`, `view.field._is_selected`, `view.field._is_filtered` | `conditional_ref` to the field |
+| `view._in_query` | `conditional_ref` to the view |
+| `{% parameter x %}`, `{% condition x %}`, `{% date_start x %}`, `{% date_end x %}`, with or without a view name | `conditional_ref` to the field |
+| `_filters['view.field']`, `row['view.field']` | `conditional_ref` to the field |
+| `value` | `conditional_ref` to the field called `value`, if the view has one: Looker then uses it. Otherwise none |
+| `_user_attributes`, `_localization`, `_model._name`, `_query...`, `rendered_value`, and names set with `assign`, `capture` or `for` | none |
+| `${...}` inside `if`, `unless`, `case` or `for` | `conditional_ref`, because it only applies when the branch is taken |
+| Anything else | none, reported as `I001` |
+
+- View names mean the same as in `${view.field}` (§5). A name without a view is a field of the same view.
+- `view.field._in_query` gives an unresolved edge and `W001` when the view has no such field: the LookML Validator warns "Variable not found" (confirmed 2026-12-24).
+- Any other Liquid name that does not exist gives an unresolved edge and `I001`: the documentation does not say when Looker treats it as a problem. A broken `${...}` is `W001`, also inside a branch.
+- A field that uses its own value, such as `{{ id._value }}` in `id`, gets no edge.
+- Code in `{% comment %}` and `{% raw %}` is skipped.
+
 Rule of thumb: **hard `references`** = always part of the compiled SQL; **`conditional_ref`** = depends on runtime context. Selectors can include/exclude each kind.
 
 ## 7. Joins (explore)

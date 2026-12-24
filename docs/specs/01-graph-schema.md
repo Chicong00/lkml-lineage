@@ -58,7 +58,7 @@ Grammar: `<kind>:<name>` joined by `.` along the parent chain. Names are kept ex
 | generated field | `model:sales.view:orders.dimension:created_date` (origin `generated`, edge `derives_from` its group) |
 | explore | `model:sales.explore:orders` (explores are model-scoped; same name in two models -> two nodes) |
 | join (alias in explore) | `model:sales.explore:orders.join:customers` |
-| physical table | `table:public.orders` (verbatim `sql_table_name`) |
+| physical table | `table:public.orders` (`sql_table_name`, whitespace collapsed; `attrs.dynamic: true` when it contains Liquid) |
 | datagroup | `model:sales.datagroup:daily` |
 | unresolved | `model:sales.unresolved:view:foo` |
 Rules: ids never contain file paths or line numbers (moving a view between files must not change its id). A view refined in N files is **one** node in each model.
@@ -78,9 +78,9 @@ Direction convention: **edge points from dependent to dependency** (`A -> B` mea
 | `extends` | view/explore -> parent; **also field -> parent field** for every inherited or overridden field | `ordinal` = position in `extends: [a,b]` list. Field-level edges make impact propagate: changing a parent field impacts every child copy that does not override it. `attrs.overrides` lists the parameters whose parent value is no longer used; those stop the chain (spec 04). A parameter that inserts `${EXTENDED}` still contains the parent's value, so it is not listed. |
 | `refines` | *(reserved, not emitted in v0.x)* | Refinements are recorded as `extra_locations` + `attrs.refined_by` on the refined node, not as edges. |
 | `joins` | explore -> its base view; explore -> join node; join node -> view (`from`/name) | `relationship`, `join_type` and `sql_hash` are on the join node |
-| `derives_from` | view -> `table` ; pdt -> pdt/view/explore (`explore_source`) ; generated field -> group | `attrs.implicit: true` when the view has no `sql_table_name`, so its own name is the table |
+| `derives_from` | view -> `table` ; pdt -> pdt/view/explore (`explore_source`) ; generated field -> group | `attrs.implicit: true` when the view has no `sql_table_name`, so its own name is the table. `attrs.conditional: true`: only inside a Liquid branch |
 | `references` | field/join -> field/view | hard dependency, from `${}` in SQL or a parameter that names a field (spec 02 §5). `attrs.via`: those parameters. `attrs.explores`: set when the link does not hold in every explore that uses the view. `attrs.in_sql_comment: true`: the reference is only in a SQL comment |
-| `conditional_ref` | field -> field/parameter | Liquid `{% if %}`/`_in_query`/`parameter` refs: affect output only conditionally |
+| `conditional_ref` | field/join/explore/view -> field/view | Liquid references, and `${}` inside a Liquid branch (spec 02 §6). Same attrs as `references` |
 
 An edge found in several places keeps the first in `source_location` and the rest in `extra_locations`.
 
