@@ -54,7 +54,23 @@ class MissingDependenciesError(ProjectError):
         self.dependencies = dependencies
 
 
-def load_project(root: Path, cache: ParseCache | None = None) -> Project:
+@dataclass(frozen=True)
+class Version:
+    """How to load one side of a comparison (docs/specs/04 section 1).
+
+    ``checkout`` is the folder of the user when the project was copied from a commit. ``only`` are
+    the files that count. ``readable`` are the files of the other side: they take the place of files
+    with the same name that cannot be parsed, so that their content does not look deleted.
+    """
+
+    checkout: Path | None = None
+    only: frozenset[str] | None = None
+    readable: dict[str, ParsedFile] = field(default_factory=dict)
+
+
+def load_project(
+    root: Path, cache: ParseCache | None = None, version: Version | None = None
+) -> Project:
     """Load the project at ``root``. Problems in its LookML become diagnostics.
 
     The caller saves the ``cache``.
@@ -63,7 +79,7 @@ def load_project(root: Path, cache: ParseCache | None = None) -> Project:
     """
     if not root.is_dir():
         raise ProjectError(f"Project folder does not exist: {root}")
-    return _Loader(root, cache).load()
+    return _Loader(root, cache, version or Version()).load()
 
 
 def install_dependencies(root: Path) -> list[str]:
@@ -114,8 +130,9 @@ class _IncludeError(Exception):
 
 
 class _Loader:
-    def __init__(self, root: Path, cache: ParseCache | None) -> None:
+    def __init__(self, root: Path, cache: ParseCache | None, version: Version) -> None:
         self.root = root
+        self.version = version
         self.parse_file = cache.parse_file if cache else parse_file
         self.sources: dict[Path, _Source] = {}
         self.parsed: dict[str, ParsedFile] = {}
@@ -229,7 +246,7 @@ class _Loader:
         dependency = source.manifest.dependencies.get(name)
         if dependency is None:
             raise _IncludeError(f"Imported project '{name}' is not listed in {MANIFEST}")
-        folder = deps.locate(dependency, self.root)
+        folder = deps.locate(dependency, self.version.checkout or self.root)
         if folder is None:
             self.missing[name] = dependency
             return None
@@ -242,7 +259,10 @@ class _Loader:
     def _add_source(self, prefix: str, root: Path) -> _Source:
         root = root.resolve()
         if root not in self.sources:
-            self.sources[root] = _Source(prefix, root, _find_files(root), read_manifest(root))
+            paths = _find_files(root)
+            if self.version.only is not None and not prefix:
+                paths = tuple(path for path in paths if path in self.version.only)
+            self.sources[root] = _Source(prefix, root, paths, read_manifest(root))
         return self.sources[root]
 
     def _parse(self, file: _File) -> ParsedFile:
@@ -253,8 +273,10 @@ class _Loader:
                 parsed = ParsedFile(file.name, diagnostics=(error,))
             else:
                 parsed = self.parse_file(file.source.root / file.path, file.source.root, file.name)
-            self.parsed[file.name] = parsed
             self.diagnostics.update(parsed.diagnostics)
+            if parsed.diagnostics:
+                parsed = self.version.readable.get(file.name, parsed)
+            self.parsed[file.name] = parsed
         return self.parsed[file.name]
 
     def _report(self, code: str, file: str, line: int, message: str) -> None:

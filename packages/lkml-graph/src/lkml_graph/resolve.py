@@ -66,7 +66,10 @@ class Parent:
 
 @dataclass(frozen=True)
 class ResolvedObject:
-    """A view or explore with everything it inherits. ``parents`` are in order: last wins."""
+    """A view or explore with everything it inherits. ``parents`` are in order: last wins.
+
+    ``missing`` are the parents that are not in the model.
+    """
 
     kind: str
     name: str
@@ -74,6 +77,7 @@ class ResolvedObject:
     parents: tuple[Parent, ...]
     origins: tuple[Origin, ...]
     extension_required: bool
+    missing: tuple[Parent, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -200,6 +204,7 @@ class _Resolver:
         definitions = [definition.base, *definition.refinements]
         items: tuple[Resolved, ...] = ()
         parents: dict[str, Parent] = {}
+        missing: list[Parent] = []
         for block, file in definitions:
             for parent in _parents(block, name, file):
                 target = self._parent(kind, name, parent)
@@ -207,6 +212,8 @@ class _Resolver:
                     items = self._merge(items, target.items, kind)
                     parents.pop(parent.name, None)
                     parents[parent.name] = parent
+                elif (kind, parent.name) not in self.in_progress:
+                    missing.append(parent)
         for i, (block, file) in enumerate(definitions):
             own = self._convert(block, name, file)
             items = self._merge(items, own, kind, is_refinement=i > 0)
@@ -221,6 +228,7 @@ class _Resolver:
             tuple(parents.values()),
             tuple(_origin(block, name, file) for block, file in definitions),
             extension is not None and extension.value == "required",
+            tuple(missing),
         )
         return self.resolved[key]
 

@@ -35,9 +35,11 @@ INTERVALS = ("second", "minute", "hour", "day", "week", "month", "quarter", "yea
 FIELD_NAME_PARAMS = {
     "based_on",  # DOCS/reference/param-measure-types, for type: period_over_period
     "based_on_time",  # the same
+    "end_location_field",  # DOCS/reference/param-field, for type: distance
     "label_from_parameter",  # DOCS/reference/param-field-label-from-parameter
     "list_field",  # DOCS/reference/param-measure-types
     "order_by_field",  # DOCS/reference/param-field-order-by-field
+    "start_location_field",  # DOCS/reference/param-field, for type: distance
     "suggest_dimension",  # DOCS/reference/param-field-suggest-dimension
 }
 # DOCS/reference/param-field-required-fields
@@ -112,6 +114,33 @@ PERSISTENCE = {"datagroup_trigger", "interval_trigger", "persist_for", "sql_trig
 # DOCS/reference/param-view-datagroup-trigger, DOCS/reference/param-explore-persist-with,
 # DOCS/reference/param-model-persist-with
 DATAGROUP_PARAMS = {"datagroup_trigger", "persist_with"}
+
+# --- What can change a value ---
+
+# DOCS/reference/param-field, DOCS/reference/param-view, DOCS/reference/param-explore,
+# DOCS/reference/param-join. Every other parameter is taken as one that can.
+WITHOUT_EFFECT_ON_VALUES = {
+    # "Structural Parameters": what they add or remove are fields, which are compared themselves
+    *("fields", "intervals", "tags", "timeframes"),
+    # "Action and Linking Parameters"
+    *("action", "drill_fields", "link"),
+    # "Display Parameters"
+    *("alias", "alpha_sort", "description", "fields_hidden_by_default", "group_item_label"),
+    *("group_label", "hidden", "label", "label_from_parameter", "order_by_field", "query"),
+    *("style", "view_label"),
+    # "Filter Suggestion Parameters"
+    *("allowed_value", "bypass_suggest_restrictions", "full_suggestions", "suggest_dimension"),
+    *("suggest_explore", "suggest_persist_for", "suggestable", "suggestions"),
+    # "Filter Parameters" that do not filter by themselves
+    *("can_filter", "skip_drill_filter"),
+    # "Value and Formatting Parameters" and "Visualization Parameters": only the format
+    *("allow_fill", "decimals", "format", "html", "map_layer_name", "synonyms"),
+    *("value_format", "value_format_name"),
+    # "Query Parameters": access, caching and aggregate tables
+    *("aggregate_table", "persist_for", "persist_with", "required_access_grants"),
+}
+# DOCS/reference/param-view-derived-table: the others say how the table is stored and rebuilt
+DERIVED_TABLE_CONTENT = {"create_process", "sql", "sql_create"}
 
 # --- Liquid: DOCS/liquid-variable-reference ---
 

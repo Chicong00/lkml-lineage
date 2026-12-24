@@ -8,14 +8,14 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
 from collections import defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from lkml_graph import __version__
 from lkml_graph import looker_rules as rules
+from lkml_graph.definition import Definition, define, define_object
 from lkml_graph.fields import ExploreNames, ViewFields, blocks, explore_names, param
 from lkml_graph.liquid import Form
 from lkml_graph.manifest import MANIFEST
@@ -28,6 +28,7 @@ from lkml_graph.references import (
     find_in_sql,
     find_references,
     find_words,
+    without_comments,
 )
 from lkml_graph.resolve import (
     Origin,
@@ -50,7 +51,10 @@ _TEXTS = ("interval_trigger", "label", "max_cache_age", "relationship", "type")
 
 @dataclass(frozen=True)
 class Node:
-    """``locations`` starts with the definition; the others are refinements."""
+    """``locations`` starts with the definition; the others are refinements.
+
+    ``definition`` is only used to compare two graphs, and is not written to the JSON.
+    """
 
     id: str
     kind: str
@@ -59,6 +63,7 @@ class Node:
     origin: str
     locations: tuple[Origin, ...]
     attrs: Attrs
+    definition: Definition = field(default_factory=dict, compare=False)
 
 
 @dataclass(frozen=True)
@@ -208,7 +213,11 @@ class _ModelGraph:
         for name, group in self.resolved.datagroups.items():
             group_id = self._id("datagroup", name)
             attrs = _attrs(group.items)
-            self._node(group_id, "datagroup", name, self.id, group.origins, attrs=attrs)
+            self._node(
+                *(group_id, "datagroup", name, self.id, group.origins),
+                attrs=attrs,
+                definition=define(group.items, self.model.name),
+            )
         self._caching(self.id, self.resolved.persist_with)
         for repeated in self.resolved.persist_with[1:]:
             message = (
@@ -257,7 +266,11 @@ class _ModelGraph:
             kind = "pdt" if keys & rules.PERSISTENCE else "view"
         if view.extension_required:
             attrs["extension_required"] = True
-        self._node(view_id, kind, view.name, self.id, view.origins, attrs=attrs)
+        self._node(
+            *(view_id, kind, view.name, self.id, view.origins),
+            attrs=attrs,
+            definition=define_object(view),
+        )
         self._link(self.id, "includes", view_id, view.origins[0])
         self._extends(view, view_id, "view")
         self._tables(fields, view_id, derived)
@@ -269,20 +282,20 @@ class _ModelGraph:
         members = (fields.written, fields.groups, fields.sets)
         for block in (block for found in members for block in found.values()):
             self._field(fields, block)
-        for field in fields.generated.values():
-            group = fields.groups[field.group]
-            field_id = self._id("view", view.name, "dimension", field.name)
-            group_id = self._id("view", view.name, "dimension_group", field.group)
+        for made in fields.generated.values():
+            group = fields.groups[made.group]
+            field_id = self._id("view", view.name, "dimension", made.name)
+            group_id = self._id("view", view.name, "dimension_group", made.group)
             part = "interval" if param(group.items, "type") == "duration" else "timeframe"
             own = _own(group.origins, view.name)
             self._node(
                 field_id,
                 "dimension",
-                field.name,
+                made.name,
                 view_id,
                 own,
                 origin="generated",
-                attrs={part: field.part},
+                attrs={part: made.part},
             )
             self._link(field_id, "derives_from", group_id, own[0])
         for clash in fields.clashes:
@@ -310,7 +323,12 @@ class _ModelGraph:
                 attrs["inherited_from"] = parent_id  # the last parent wins
         origin = "inherited" if inherited else "defined"
         own = _own(block.origins, view.name)
-        self._node(field_id, block.key, name, view_id, own, origin=origin, attrs=attrs)
+        self._node(
+            *(field_id, block.key, name, view_id, own),
+            origin=origin,
+            attrs=attrs,
+            definition=define(block.items, view.name),
+        )
         for reference in find_references(block.items, in_field=True):
             used_by = None if block.key == "set" else block
             self._view_level_reference(fields, used_by, field_id, reference)
@@ -464,7 +482,11 @@ class _ModelGraph:
         attrs = _attrs(explore.items)
         if explore.extension_required:
             attrs["extension_required"] = True
-        self._node(explore_id, "explore", explore.name, self.id, explore.origins, attrs=attrs)
+        self._node(
+            *(explore_id, "explore", explore.name, self.id, explore.origins),
+            attrs=attrs,
+            definition=define_object(explore),
+        )
         self._extends(explore, explore_id, "explore")
         self._uses_view(names, explore_id, names.view_of[names.base], explore.origins[0])
         for reference in find_references(explore.items):
@@ -482,7 +504,12 @@ class _ModelGraph:
             attrs = _attrs(join.items)
             if "type" in attrs:
                 attrs["join_type"] = attrs.pop("type")
-            self._node(join_id, "join", name, explore_id, own, origin=origin, attrs=attrs)
+            self._node(
+                *(join_id, "join", name, explore_id, own),
+                origin=origin,
+                attrs=attrs,
+                definition=define(join.items, explore.name),
+            )
             self._link(explore_id, "joins", join_id, own[0])
             self._uses_view(names, join_id, param(join.items, "from") or name, own[0])
             for reference in find_references(join.items):
@@ -538,6 +565,10 @@ class _ModelGraph:
         for i, parent in enumerate(target.parents):
             parent_id = self._id(kind, parent.name)
             self._link(target_id, "extends", parent_id, parent.origin, ordinal=i)
+        for parent in target.missing:  # already reported
+            missing_id = f"{self.id}.unresolved:{kind}:{parent.name}"
+            self._node(missing_id, "unresolved", parent.name, self.id, (), origin="unresolved")
+            self._link(target_id, "extends", missing_id, parent.origin, resolved=False)
 
     # --- references ---
 
@@ -795,10 +826,10 @@ class _ModelGraph:
         *,
         origin: str = "defined",
         attrs: Attrs | None = None,
+        definition: Definition | None = None,
     ) -> None:
-        self.nodes.setdefault(
-            node_id, Node(node_id, kind, name, parent, origin, locations, attrs or {})
-        )
+        node = Node(node_id, kind, name, parent, origin, locations, attrs or {}, definition or {})
+        self.nodes.setdefault(node_id, node)
 
     def _link(  # noqa: PLR0913
         self,
@@ -878,7 +909,7 @@ def _attrs(items: tuple[Resolved, ...]) -> Attrs:
         elif item.key in _TEXTS:
             attrs[item.key] = item.value
         elif item.key.startswith("sql"):
-            sql.append((item.key, re.sub(r"\s+", " ", item.value)))
+            sql.append((item.key, without_comments(item.value)))
     if sql:
         text = json.dumps(sorted(sql))
         attrs["sql_hash"] = hashlib.sha256(text.encode()).hexdigest()[:16]

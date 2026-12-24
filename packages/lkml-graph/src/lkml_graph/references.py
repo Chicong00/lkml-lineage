@@ -155,6 +155,18 @@ def _without_liquid(sql: str, liquid: Scan) -> str:
     return sql
 
 
+def without_comments(text: str) -> str:
+    """SQL without comments and extra spaces, to compare two versions of it."""
+    if "\\'" in text or '\\"' in text:
+        # Databases disagree on where such a string ends, so a comment cannot be told apart
+        return " ".join(text.split())
+    parts, end = [], 0
+    for start, stop in _comments(_without_liquid(text, scan(text))):
+        parts.append(text[end:start])
+        end = stop
+    return " ".join(" ".join([*parts, text[end:]]).split())
+
+
 def _comments(sql: str) -> list[tuple[int, int]]:
     return [m.span() for m in _STRING_OR_COMMENT.finditer(sql) if m["comment"] is not None]
 

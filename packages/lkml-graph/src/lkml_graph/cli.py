@@ -3,19 +3,34 @@
 from __future__ import annotations
 
 import argparse
+import io
 import sys
+import tempfile
 from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 from lkml_graph import __version__, deps
 from lkml_graph.cache import ParseCache
+from lkml_graph.diff import RELATED, Diff, compare
+from lkml_graph.diff import to_json as diff_to_json
+from lkml_graph.git import Repository
 from lkml_graph.graph import Graph, build_graph, to_json
 from lkml_graph.manifest import MANIFEST
+from lkml_graph.markdown import Links, to_markdown
 from lkml_graph.model import ProjectError, Severity
-from lkml_graph.project import install_dependencies, load_project
+from lkml_graph.project import (
+    MissingDependenciesError,
+    Project,
+    Version,
+    install_dependencies,
+    load_project,
+)
+from lkml_graph.report import to_text
 
 EXIT_OK = 0
+EXIT_DIFF = 1
 EXIT_PROJECT_ERROR = 3
 EXIT_STRICT = 4
 
@@ -44,6 +59,36 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-cache", action="store_true", help="read every file again, and do not store anything"
     )
 
+    diff_parser = commands.add_parser(
+        "diff",
+        help="list what depends on your changes",
+        description="Compare two versions of a project: what changed, what depends on it, and "
+        "what is broken.",
+    )
+    diff_parser.add_argument("-p", "--project", type=Path, metavar="DIR", help="project folder")
+    diff_parser.add_argument(
+        "--base", required=True, metavar="REF", help="branch the changes started from, like main"
+    )
+    diff_parser.add_argument(
+        "--head",
+        metavar="REF",
+        help="version with the changes (default: the files on disk, or HEAD for markdown)",
+    )
+    diff_parser.add_argument("--format", choices=("text", "json", "markdown"), default="text")
+    diff_parser.add_argument("-o", "--out", metavar="FILE", help="write the result to a file")
+    diff_parser.add_argument(
+        "--depth", type=_positive, metavar="N", help="follow at most N links from a change"
+    )
+    diff_parser.add_argument(
+        "--fail-on",
+        choices=("none", "broken", "impacted", "changed"),
+        default="none",
+        help="exit with code 1 for broken links, also for affected objects, or for any change",
+    )
+    diff_parser.add_argument(
+        "--no-cache", action="store_true", help="read every file again, and do not store anything"
+    )
+
     deps_parser = commands.add_parser(
         "deps",
         help="download the projects that manifest.lkml imports",
@@ -66,6 +111,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run the CLI and return the process exit code (see docs/specs/03)."""
     parser = build_parser()
     args = parser.parse_args(argv)
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        # A Windows console cannot show every name
+        sys.stdout.reconfigure(errors="backslashreplace")
     if args.command is None:
         parser.print_help()
         return EXIT_OK
@@ -73,6 +121,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         root = args.project or find_project(Path.cwd())
         if args.command == "scan":
             return _run_scan(root, args.out, args.strict, use_cache=not args.no_cache)
+        if args.command == "diff":
+            return _run_diff(root, args)
         return _run_deps(root, args.local)
     except ProjectError as error:
         _log(f"error: {error}")
@@ -98,21 +148,105 @@ def _run_scan(root: Path, out: str | None, strict: bool, *, use_cache: bool) -> 
     if not project.files:
         raise ProjectError(f"No LookML files found in {root}")
     graph = build_graph(project)
-    if out == "-":
-        # Bytes, so that Windows does not change the line endings or the encoding
-        sys.stdout.flush()
-        sys.stdout.buffer.write(to_json(graph).encode())
-        sys.stdout.buffer.flush()
-    else:
-        if out:
-            try:
-                Path(out).write_bytes(to_json(graph).encode())
-            except OSError as error:
-                raise ProjectError(f"Cannot write {out}: {error.strerror}") from error
-            _log(f"Wrote {out}")
+    if out:
+        _write(out, to_json(graph))
+    if out != "-":
         _print_summary(graph)
     failed = any(d.severity is Severity.ERROR for d in graph.diagnostics)
     return EXIT_STRICT if strict and failed else EXIT_OK
+
+
+def _run_diff(root: Path, args: argparse.Namespace) -> int:
+    _log(f"Project: {root}")
+    repository = Repository(root)
+    if args.format == "markdown" and not args.head:
+        args.head = "HEAD"
+        for file in repository.uncommitted():
+            _log(f"warning: {file} has changes that are not committed, so they are left out")
+    base = repository.commit(args.base)
+    head = repository.commit(args.head or "HEAD")
+    start = repository.merge_base(base, head)
+    cache = None if args.no_cache else ParseCache(root)
+    with tempfile.TemporaryDirectory(prefix="lkml-graph-") as temporary:
+        folder = Path(temporary).resolve()
+        old, new = folder / "base", root
+        old.mkdir()
+        repository.extract(start, old)
+        version = Version(only=repository.files_on_disk())
+        if args.head:
+            new = folder / "head"
+            new.mkdir()
+            repository.extract(head, new)
+            version = Version(checkout=root)
+        try:
+            before = load_project(old, cache, Version(checkout=root))
+        except MissingDependenciesError as error:
+            names = ", ".join(d.name for d in error.dependencies)
+            raise ProjectError(
+                f"Commit {start[:10]} imports projects or versions that are not on this computer: "
+                f"{names}. Check out that commit, run 'lkml-graph deps', and go back"
+            ) from error
+        after = load_project(new, cache, Version(version.checkout, version.only, before.files))
+        if _unreadable(before):
+            before = load_project(old, cache, Version(root, None, after.files))
+    if cache and (reason := cache.save()):
+        _log(f"warning: the cache was not saved ({reason}). The next run will not be faster")
+    if not before.files and not after.files:
+        raise ProjectError(f"No LookML files found in {root}")
+    unreadable = sorted(_unreadable(before) | _unreadable(after))
+    diff = compare(build_graph(before), build_graph(after), args.depth)
+
+    shown = f"{args.head} ({head[:10]})" if args.head else "the files on disk"
+    notes = [f"Compared {shown} with {start[:10]}, where it left {args.base}."]
+    for file in unreadable:
+        note = f"INCOMPLETE: {file} cannot be read, so changes in it are missing here."
+        notes.append(note)
+        _log(f"warning: {note}")
+    if args.format == "json":
+        about: dict[str, Any] = {
+            "tool_version": __version__,
+            "base": {"ref": args.base, "commit": start},
+            "head": {"ref": args.head, "commit": head if args.head else None},
+            "complete": not unreadable,
+            "unreadable": unreadable,
+        }
+        _write(args.out or "-", diff_to_json(diff, about))
+    elif args.format == "markdown":
+        links = Links(repository.web_address(), start, head)
+        branch = repository.branch() if args.head == "HEAD" else args.head
+        _write(args.out or "-", to_markdown(diff, (args.base, branch), links, unreadable))
+    elif args.out:
+        _write(args.out, to_text(diff, notes))
+    else:
+        print(to_text(diff, notes), end="")
+    return EXIT_DIFF if _fails(diff, args.fail_on) else EXIT_OK
+
+
+def _unreadable(project: Project) -> set[str]:
+    return {d.file for d in project.diagnostics if d.code == "LKML-E001"}
+
+
+def _fails(diff: Diff, level: str) -> bool:
+    impacted = any(impact.severity != RELATED for impact in diff.impacts)
+    return (
+        (level != "none" and bool(diff.broken))
+        or (level in ("impacted", "changed") and impacted)
+        or (level == "changed" and bool(diff.changes))
+    )
+
+
+def _write(out: str, text: str) -> None:
+    # Bytes, so that Windows does not change the line endings or the encoding
+    if out == "-":
+        sys.stdout.flush()
+        sys.stdout.buffer.write(text.encode())
+        sys.stdout.buffer.flush()
+        return
+    try:
+        Path(out).write_bytes(text.encode())
+    except OSError as error:
+        raise ProjectError(f"Cannot write {out}: {error.strerror}") from error
+    _log(f"Wrote {out}")
 
 
 def _print_summary(graph: Graph) -> None:
@@ -137,6 +271,12 @@ def _run_deps(root: Path, local: list[tuple[str, Path]]) -> int:
     if not installed:
         _log("Nothing to download")
     return EXIT_OK
+
+
+def _positive(value: str) -> int:
+    if not value.isdecimal() or int(value) < 1:
+        raise argparse.ArgumentTypeError("expected a number from 1")
+    return int(value)
 
 
 def _name_and_path(value: str) -> tuple[str, Path]:

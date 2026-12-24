@@ -29,7 +29,7 @@ Status: **Draft.** Binary name: `lkml-graph`. All commands accept `--project <di
 
 **`lkml-graph export --format json|mermaid [--select <selector>] [--direction LR|TB] [--collapse view|field]`** — serialized graph or subgraph. Mermaid output is deterministic (sorted nodes/edges, no layout hints).
 
-**`lkml-graph diff --base <ref> --head <ref> [--format json|markdown|text] [--out FILE] [--depth N] [--fail-on none|broken|impacted|added|modified|deleted]`** — Git impact diff (v0.3). `--format markdown` writes a summary with a graph, to paste into a pull request (spec 04 §5). The base is the merge base of the two refs. `--head` defaults to the working tree (`WORKTREE`), or to `HEAD` with `--format markdown`. Reads refs through `git worktree`/`git archive` into a temp dir; never touches the user's working tree.
+**`lkml-graph diff --base <ref> --head <ref> [--format json|markdown|text] [--out FILE] [--depth N] [--fail-on none|broken|impacted|changed]`** — Git impact diff (v0.3). `--format markdown` writes a summary with a graph, to paste into a pull request (spec 04 §5). The base is the merge base of the two refs. `--head` defaults to the working tree (`WORKTREE`), or to `HEAD` with `--format markdown`. Commits are read with `git cat-file` into a temporary folder; the user's working tree, index and branches are never touched. `--fail-on impacted` also fails for broken links, and `changed` for any change.
 
 **`lkml-graph serve [--stdio]`** — long-running engine for editors (§4). Default and only transport in v0.x: stdio.
 

@@ -94,7 +94,7 @@ def _checkout(dependency: RemoteDependency) -> Path:
 
 def _git(dependency: RemoteDependency, folder: Path, *args: str) -> None:
     # A git hook that calls us sets GIT_DIR and friends, which would redirect these commands
-    env = {k: v for k, v in os.environ.items() if k not in _REPOSITORY_VARIABLES}
+    env = {k: v for k, v in os.environ.items() if k not in REPOSITORY_VARIABLES}
     env["GIT_ALLOW_PROTOCOL"] = ALLOWED_PROTOCOLS
     # Links in a downloaded repository could point at any file on this computer
     options = ["-c", "core.symlinks=false", "-c", f"core.hooksPath={os.devnull}"]
@@ -117,7 +117,7 @@ def _git(dependency: RemoteDependency, folder: Path, *args: str) -> None:
         raise ProjectError(f"Cannot download imported project '{dependency.name}': {reason}")
 
 
-_REPOSITORY_VARIABLES = {
+REPOSITORY_VARIABLES = {
     "GIT_DIR",
     "GIT_WORK_TREE",
     "GIT_INDEX_FILE",
