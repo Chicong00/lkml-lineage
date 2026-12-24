@@ -50,7 +50,8 @@ class Rows:
         nodes = [c.node for c in diff.changes] + [i.node for i in diff.impacts]
         self.explores = sorted({node.name for node in nodes if node.kind == "explore"})
         self.summary = (
-            f"{len(self.changed)} changed, {len(self.broken)} broken links, "
+            f"{len(self.changed)} changed, {len(self.broken)} broken "
+            f"link{'' if len(self.broken) == 1 else 's'}, "
             f"{len(self.affected)} affected"
         )
 

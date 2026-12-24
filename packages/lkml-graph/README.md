@@ -1,6 +1,17 @@
 # lkml-graph
 
-Lineage, ERD and impact analysis for LookML.
+See what depends on what in a LookML project, and what a change affects.
 
-**Pre-alpha: this package is under construction and does not do anything useful yet.**
-See the [project repository](https://github.com/Chicong00/LookML-Lineage-CLI) for the design and an interactive demo.
+```
+uv tool install "git+https://github.com/Chicong00/LookML-Lineage-CLI#subdirectory=packages/lkml-graph"
+```
+
+| Command | What it does |
+|---|---|
+| `lkml-graph scan` | Lists problems, such as broken links, and writes the lineage graph as JSON |
+| `lkml-graph diff --base main` | Lists what your changes affect, also as text for a pull request |
+| `lkml-graph deps` | Downloads the projects that `manifest.lkml` imports |
+
+It reads local files and needs no access to Looker. This is an early version.
+
+[Guide](https://github.com/Chicong00/LookML-Lineage-CLI/blob/main/docs/guide.md) · [Project](https://github.com/Chicong00/LookML-Lineage-CLI)
