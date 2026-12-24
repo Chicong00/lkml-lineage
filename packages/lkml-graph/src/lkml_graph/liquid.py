@@ -12,24 +12,9 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from enum import Enum
 
-_CODE = re.compile(r"\{%-?\s*(?P<tag>\w*)(?P<args>.*?)-?%\}|\{\{-?(?P<output>.*?)-?\}\}", re.DOTALL)
-_BRANCHES = {"if", "unless", "case", "for"}
-_SKIPPED = {"comment", "raw"}
-# {% parameter NAME %}. incrementcondition takes no name.
-_NAME_TAGS = {"condition", "date_end", "date_start", "parameter"}
-_KEYWORDS = {
-    *("and", "or", "not", "contains", "in", "true", "false", "nil", "null", "empty", "blank"),
-    *("forloop", "limit", "offset", "reversed"),
-}
-_OWN_VALUES = {"rendered_value", "filterable_value", "link", "linked_value"}
-_FIELD_VARIABLES = {
-    *("_value", "_rendered_value", "_filterable_value", "_link", "_linked_value"),
-    *("_parameter_value", "_model", "_view", "_explore", "_field", "_query"),
-    *("_in_query", "_is_selected", "_is_filtered"),
-}
-# Documented only with a view name in front of the field
-_SCOPED_VARIABLES = {"_is_filtered", "_is_selected"}
+from lkml_graph import looker_rules as rules
 
+_CODE = re.compile(r"\{%-?\s*(?P<tag>\w*)(?P<args>.*?)-?%\}|\{\{-?(?P<output>.*?)-?\}\}", re.DOTALL)
 _SUBSCRIPT = re.compile(r"([\w.]+)\s*\[\s*\\?(['\"])(.*?)\\?\2\s*\]")
 _STRING = re.compile(r"\\?\"[^\"]*\"|'[^']*'")
 _FILTER_OR_ARGUMENT_NAME = re.compile(r"\|\s*\w+|\b\w+\s*:")
@@ -39,6 +24,8 @@ _LOCAL = re.compile(r"\s*(\w+)")
 
 class Form(Enum):
     LOOKML = "lookml"  # ${field}, or a parameter that names a field
+    SET = "set"  # set*, view.set*
+    WHOLE_VIEW = "whole_view"  # view*, in the fields of an explore
     FIELD = "field"  # field._value, view.field._value
     IN_QUERY = "in_query"  # view.field._in_query
     VIEW = "view"  # view._in_query
@@ -69,17 +56,17 @@ def scan(text: str) -> Scan:
                 result.skipped.append((skipping[1], match.end()))
                 skipping = None
             continue
-        if tag in _SKIPPED:
+        if tag in rules.LIQUID_SKIPPED:
             skipping = (tag, start)
             continue
-        if tag in _BRANCHES:
+        if tag in rules.LIQUID_BRANCHES:
             open_branches.append(start)
-        elif tag.removeprefix("end") in _BRANCHES and open_branches:
+        elif tag.removeprefix("end") in rules.LIQUID_BRANCHES and open_branches:
             result.branches.append((open_branches.pop(), match.end()))
-        if tag in ("assign", "capture", "for"):
+        if tag in rules.LIQUID_ASSIGNMENTS:
             variable = _LOCAL.match(args)
             local |= {variable[1]} if variable else set()
-        if tag in _NAME_TAGS:
+        if tag in rules.LIQUID_NAME_TAGS:
             name = args.strip()
             known = re.fullmatch(r"\w+(\.\w+)?", name)
             result.names.append((start, name, Form.FIELD if known else Form.UNKNOWN))
@@ -95,30 +82,31 @@ def scan(text: str) -> Scan:
 def _in_expression(expression: str, local: set[str]) -> Iterator[tuple[str, Form]]:
     for match in _SUBSCRIPT.finditer(expression):
         variable, key = match[1], match[3]
-        if variable in ("_filters", "row"):
+        if variable in rules.LIQUID_FIELD_LOOKUPS:
             yield key, Form.FIELD if re.fullmatch(r"\w+\.\w+", key) else Form.UNKNOWN
-        elif variable not in ("_user_attributes", "_localization") and variable not in local:
+        elif variable not in rules.LIQUID_OTHER_LOOKUPS | local:
             yield match[0], Form.UNKNOWN
+    known = local | rules.LIQUID_KEYWORDS | rules.LIQUID_OWN_VALUES
     expression = _STRING.sub(" ", _SUBSCRIPT.sub(" ", expression))
     for match in _PATH.finditer(_FILTER_OR_ARGUMENT_NAME.sub(" ", expression)):
         path = match[0]
         parts = path.split(".")
-        if parts[0] in local | _KEYWORDS | _OWN_VALUES or parts[0].startswith("_"):
+        if parts[0] in known or parts[0].startswith("_"):
             continue  # _model._name and the like describe the field that uses them
         yield _classify(path, parts)
 
 
 def _classify(path: str, parts: list[str]) -> tuple[str, Form]:
-    if path == "value":
+    if path == rules.LIQUID_VALUE:
         return path, Form.VALUE
     size = next((i for i, part in enumerate(parts) if part.startswith("_")), len(parts))
     variable = parts[size] if size < len(parts) else ""
-    if variable in _FIELD_VARIABLES:
+    if variable in rules.LIQUID_FIELD_VARIABLES:
         name = ".".join(parts[:size])
-        if size == 1 and variable == "_in_query":
+        if size == 1 and variable == rules.LIQUID_IN_QUERY:
             return name, Form.VIEW
-        if size == 2 and variable == "_in_query":
+        if size == 2 and variable == rules.LIQUID_IN_QUERY:
             return name, Form.IN_QUERY
-        if size == 2 or (size == 1 and variable not in _SCOPED_VARIABLES):
+        if size == 2 or (size == 1 and variable not in rules.LIQUID_SCOPED_VARIABLES):
             return name, Form.FIELD
     return path, Form.UNKNOWN

@@ -6,30 +6,22 @@ import re
 from collections.abc import Iterator
 from dataclasses import dataclass
 
+from lkml_graph import looker_rules as rules
 from lkml_graph.fields import param
 from lkml_graph.liquid import Form, scan
 from lkml_graph.resolve import Origin, Resolved, ResolvedBlock, ResolvedList, ResolvedParam
-
-# Parameters whose value is the name of a field, as "field" or "view.field"
-_FIELD_NAME_PARAMS = {"label_from_parameter", "list_field", "order_by_field", "suggest_dimension"}
-_FIELD_NAME_LISTS = {"required_fields"}
 
 _REFERENCE = re.compile(r"\$\{([^{}]*)\}")
 # Strings come first, so that "--" inside one is not taken for a comment
 _STRING_OR_COMMENT = re.compile(
     r"'(?:[^']|'')*'|\"[^\"]*\"|(?P<comment>--[^\n]*|/\*.*?\*/)", re.DOTALL
 )
-_IGNORED = {"TABLE", "EXTENDED"}
-
-
-# Parameters of a field that accept Liquid, besides those that start with "sql"
-_LIQUID_PARAMS = {"description", "group_item_label", "group_label", "html", "label", "view_label"}
-_LIQUID_BLOCKS = {"action", "link"}
 
 
 @dataclass(frozen=True)
 class Reference:
     """``text`` is ``field``, ``view.field``, ``view.SQL_TABLE_NAME`` or, for ``Form.VIEW``, a view.
+    For ``Form.SET`` it ends with the ``*``.
 
     ``via`` is the parameter it is written in. ``conditional`` is a ``${}`` in a Liquid branch.
     """
@@ -40,10 +32,15 @@ class Reference:
     form: Form = Form.LOOKML
     in_sql_comment: bool = False
     conditional: bool = False
+    excluded: bool = False
+
+    @property
+    def is_liquid(self) -> bool:
+        return self.form not in (Form.LOOKML, Form.SET, Form.WHOLE_VIEW)
 
     @property
     def kind(self) -> str:
-        hard = self.form is Form.LOOKML and not self.conditional
+        hard = not self.is_liquid and not self.conditional
         return "references" if hard else "conditional_ref"
 
 
@@ -52,36 +49,65 @@ def find_references(items: tuple[Resolved, ...], *, in_field: bool = False) -> I
     for item in items:
         origin = item.origins[-1]
         if isinstance(item, ResolvedBlock):
-            if in_field and item.key in _LIQUID_BLOCKS:
+            if in_field and item.key in rules.LIQUID_BLOCKS:
                 yield from _in_liquid_block(item, item.key)
             else:
                 yield from _in_block(item)
         elif isinstance(item, ResolvedList):
-            if item.key == "filters":
-                for pair in item.pairs:
-                    yield Reference(pair.key, "filters", pair.origins[-1])
-            elif item.key in _FIELD_NAME_LISTS:
-                for value in item.values:
-                    yield Reference(value, item.key, origin)
-        elif item.key in _FIELD_NAME_PARAMS:
+            yield from _in_list(item)
+        elif item.key in rules.FIELD_NAME_PARAMS:
             yield Reference(item.value, item.key, origin)
         elif item.key.startswith("sql"):
             yield from find_in_sql(item)
-        elif in_field and item.key in _LIQUID_PARAMS:
+        elif in_field and item.key in rules.LIQUID_PARAMS:
             yield from _in_text(item, item.key)
+
+
+def _in_list(item: ResolvedList) -> Iterator[Reference]:
+    origin = item.origins[-1]
+    if item.key == "filters":
+        for pair in item.pairs:
+            yield Reference(pair.key, "filters", pair.origins[-1])
+    elif item.key in rules.FIELD_NAME_LISTS:
+        for value in item.values:
+            yield Reference(value, item.key, origin)
+    elif item.key in rules.FIELD_OR_SET_LISTS:
+        for value in item.values:
+            name = value.removeprefix("-")
+            form = Form.SET if name.endswith("*") else Form.LOOKML
+            yield Reference(name, item.key, origin, form, excluded=name != value)
 
 
 def _in_block(block: ResolvedBlock) -> Iterator[Reference]:
     # Joins are not here, because they are nodes of their own
-    if block.key in ("access_filter", "filters"):  # filters: { field: x value: "1" } is older
+    if block.key in rules.FIELD_BLOCKS:
         field = param(block.items, "field")
         if field:
             yield Reference(field, block.key, block.origins[-1])
-    elif block.key in ("always_filter", "conditionally_filter"):
+    elif block.key in rules.EXPLORE_FILTER_BLOCKS:
         for found in find_references(block.items):
             yield Reference(found.text, block.key, found.origin)
-    elif block.key in ("case", "when"):
+    elif block.key in rules.SQL_BLOCKS:
         yield from find_references(block.items)
+
+
+def find_in_explore_source(source: ResolvedBlock) -> Iterator[Reference]:
+    """References of a native derived table to fields of its explore."""
+    for item in source.items:
+        origin = item.origins[-1]
+        if isinstance(item, ResolvedBlock):
+            if item.key == "column":
+                field = param(item.items, "field") or f"{source.name}.{item.name}"
+                yield Reference(field, item.key, origin)
+            elif item.key in ("bind_filters", "filters"):
+                name = param(item.items, "to_field" if item.key == "bind_filters" else "field")
+                if name:
+                    yield Reference(name, item.key, origin)
+        elif isinstance(item, ResolvedList):
+            for pair in item.pairs:  # filters, dev_filters and sorts
+                yield Reference(pair.key, item.key, pair.origins[-1])
+        elif item.key == "expression_custom_filter":
+            yield from find_in_sql(item)
 
 
 def _in_liquid_block(block: ResolvedBlock, via: str) -> Iterator[Reference]:
@@ -109,7 +135,7 @@ def find_in_sql(item: ResolvedParam) -> Iterator[Reference]:
     for match in _REFERENCE.finditer(text):
         # ${field::type} only casts the value
         name = match[1].partition("::")[0].strip()
-        if name not in _IGNORED:
+        if name not in (rules.TABLE, rules.EXTENDED):
             commented = _inside(match.start(), comments + liquid.skipped)
             conditional = _inside(match.start(), liquid.branches)
             yield Reference(name, item.key, origin, Form.LOOKML, commented, conditional)

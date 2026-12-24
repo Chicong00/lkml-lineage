@@ -11,16 +11,22 @@ import json
 import re
 from collections import defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from lkml_graph import __version__
+from lkml_graph import looker_rules as rules
 from lkml_graph.fields import ExploreNames, ViewFields, blocks, explore_names, param
 from lkml_graph.liquid import Form
 from lkml_graph.manifest import MANIFEST
 from lkml_graph.model import Diagnostic, Severity
 from lkml_graph.project import Model, Project
-from lkml_graph.references import Reference, find_in_sql, find_references
+from lkml_graph.references import (
+    Reference,
+    find_in_explore_source,
+    find_in_sql,
+    find_references,
+)
 from lkml_graph.resolve import (
     Origin,
     Resolved,
@@ -35,10 +41,9 @@ SCHEMA_VERSION = 1
 
 Attrs = dict[str, Any]
 
-_PERSISTENCE = ("datagroup_trigger", "persist_for", "persist_with", "sql_trigger_value")
-_TABLE_NAME = "SQL_TABLE_NAME"
+# What a node says about itself. Not a rule of Looker, but our choice
 _FLAGS = ("hidden", "primary_key")
-_TEXTS = ("label", "relationship", "type")
+_TEXTS = ("interval_trigger", "label", "max_cache_age", "relationship", "type")
 
 
 @dataclass(frozen=True)
@@ -168,6 +173,7 @@ class _Link:
         self.via: set[str] = set()
         self.explores: set[str] | None = set()  # None: in every explore
         self.commented = True
+        self.excluded = True
         self.conditional = True
         self.attrs: Attrs = {}
 
@@ -194,6 +200,17 @@ class _ModelGraph:
     def build(self) -> None:
         location = Origin(self.model.name, self.model.file, 1, 1)
         self._node(self.id, "model", self.model.name, None, (location,))
+        for name, group in self.resolved.datagroups.items():
+            group_id = self._id("datagroup", name)
+            attrs = _attrs(group.items)
+            self._node(group_id, "datagroup", name, self.id, group.origins, attrs=attrs)
+        self._caching(self.id, self.resolved.persist_with)
+        for repeated in self.resolved.persist_with[1:]:
+            message = (
+                f"persist_with is set more than once in model '{self.model.name}'. "
+                "Looker's documentation does not say which is used, so all are linked"
+            )
+            self._report("LKML-I003", repeated.origins[-1], message)
         for fields in self.views.values():
             self._view(fields)
         for names in self.explores.values():
@@ -210,6 +227,8 @@ class _ModelGraph:
                 attrs["explores"] = sorted(link.explores)
             if link.via and link.commented:
                 attrs["in_sql_comment"] = True
+            if link.via and link.excluded:
+                attrs["excluded"] = True
             if link.via and link.conditional and kind != "conditional_ref":
                 attrs["conditional"] = True
             locations = sorted(link.locations, key=lambda o: (o.file, o.start_line, o.end_line))
@@ -230,7 +249,7 @@ class _ModelGraph:
             native = bool(blocks(derived.items, "explore_source"))
             attrs["derived_table_kind"] = "native" if native else "sql"
             keys = {item.key for item in derived.items}
-            kind = "pdt" if keys & set(_PERSISTENCE) else "view"
+            kind = "pdt" if keys & rules.PERSISTENCE else "view"
         if view.extension_required:
             attrs["extension_required"] = True
         self._node(view_id, kind, view.name, self.id, view.origins, attrs=attrs)
@@ -238,7 +257,12 @@ class _ModelGraph:
         self._extends(view, view_id, "view")
         self._tables(fields, view_id, derived)
 
-        for block in (*fields.written.values(), *fields.groups.values()):
+        drills = tuple(item for item in view.items if item.key == "drill_fields")
+        for reference in find_references(drills):
+            self._view_level_reference(fields, None, view_id, reference)
+
+        members = (fields.written, fields.groups, fields.sets)
+        for block in (block for found in members for block in found.values()):
             self._field(fields, block)
         for field in fields.generated.values():
             group = fields.groups[field.group]
@@ -262,6 +286,7 @@ class _ModelGraph:
             self._report("LKML-E004", origin, message)
 
     def _field(self, fields: ViewFields, block: ResolvedBlock) -> None:
+        """A field or a set."""
         view, name = fields.view, block.name or ""
         view_id = self._id("view", view.name)
         field_id = self._id("view", view.name, block.key, name)
@@ -282,13 +307,13 @@ class _ModelGraph:
         own = _own(block.origins, view.name)
         self._node(field_id, block.key, name, view_id, own, origin=origin, attrs=attrs)
         for reference in find_references(block.items, in_field=True):
-            self._view_level_reference(fields, block, field_id, reference)
+            used_by = None if block.key == "set" else block
+            self._view_level_reference(fields, used_by, field_id, reference)
 
     def _find_block(self, view: str, like: ResolvedBlock) -> ResolvedBlock | None:
         fields = self.views[view]
-        found = (fields.groups if like.key == "dimension_group" else fields.written).get(
-            like.name or ""
-        )
+        kinds = {"dimension_group": fields.groups, "set": fields.sets}
+        found = kinds.get(like.key, fields.written).get(like.name or "")
         return found if found and found.key == like.key else None
 
     def _tables(self, fields: ViewFields, view_id: str, derived: ResolvedBlock | None) -> None:
@@ -308,9 +333,44 @@ class _ModelGraph:
             if name in self.explores:
                 target = self._id("explore", name)
                 self._link(view_id, "derives_from", target, source.origins[-1])
+                self._native(fields, view_id, source, self.explores[name])
             else:
                 self._missing(view_id, "derives_from", "explore", name, source.origins[-1])
         self._table_sql(fields, view_id, find_references(derived.items), "inside a derived table")
+        self._caching(view_id, derived.items)
+
+    def _native(
+        self, fields: ViewFields, view_id: str, source: ResolvedBlock, names: ExploreNames
+    ) -> None:
+        for reference in find_in_explore_source(source):
+            alias, _, _ = reference.text.partition(".")
+            if (
+                reference.via == "column"
+                and alias == names.explore.name
+                and alias not in names.view_of
+            ):
+                self._unclear(reference, f"in explore '{alias}', whose view has another name")
+            else:
+                self._explore_reference(names, view_id, reference, None)
+        for column in blocks(source.items, "derived_column"):
+            for reference in find_references(column.items):
+                self._unclear(reference, "in a derived_column")
+        for bind in blocks(source.items, "bind_filters"):
+            field = param(bind.items, "from_field")
+            if field:  # Looker's docs: the same as {% condition from_field %}
+                reference = Reference(field, bind.key, bind.origins[-1], conditional=True)
+                self._view_level_reference(fields, None, view_id, reference)
+
+    def _caching(self, source: str, items: Iterable[Resolved]) -> None:
+        """Links to datagroups. A default for a whole model is linked from the model."""
+        for item in items:
+            if isinstance(item, ResolvedParam) and item.key in rules.DATAGROUP_PARAMS:
+                origin = item.origins[-1]
+                if item.value in self.resolved.datagroups:
+                    reference = Reference(item.value, item.key, origin)
+                    self._add(source, "references", self._id("datagroup", item.value), reference)
+                else:
+                    self._missing(source, "references", "datagroup", item.value, origin)
 
     def _table_sql(
         self, fields: ViewFields, view_id: str, references: Iterable[Reference], where: str
@@ -354,9 +414,10 @@ class _ModelGraph:
         self._uses_view(names, explore_id, names.view_of[names.base], explore.origins[0])
         for reference in find_references(explore.items):
             # In these, a name without a view belongs to the explore's own view
-            in_filter = reference.via in ("always_filter", "conditionally_filter")
+            in_filter = reference.via in rules.EXPLORE_FILTER_BLOCKS
             scope = names.base if in_filter else None
             self._explore_reference(names, explore_id, reference, scope)
+        self._caching(explore_id, explore.items)
 
         for name, join in names.joins.items():
             join_id = f"{explore_id}.join:{name}"
@@ -370,8 +431,21 @@ class _ModelGraph:
             self._link(explore_id, "joins", join_id, own[0])
             self._uses_view(names, join_id, param(join.items, "from") or name, own[0])
             for reference in find_references(join.items):
-                self._explore_reference(names, join_id, reference, None)
+                if reference.via == "fields":
+                    self._join_field(names, join_id, reference, name)
+                else:
+                    self._explore_reference(names, join_id, reference, None)
             self._join_params(names, join_id, join)
+
+    def _join_field(
+        self, names: ExploreNames, join_id: str, reference: Reference, alias: str
+    ) -> None:
+        view, dot, _ = reference.text.rpartition(".")
+        if dot and view != alias:
+            message = f"'{reference.text}' is a broken link: a join can only list its own fields"
+            self._problem("LKML-W001", reference, message, "")
+        else:
+            self._explore_reference(names, join_id, reference, alias)
 
     def _join_params(self, names: ExploreNames, join_id: str, join: ResolvedBlock) -> None:
         for item in join.items:
@@ -429,7 +503,8 @@ class _ModelGraph:
         if len(parts) == 1:
             answer = self._lookup(view.name, parts[0], reference)
             if answer.missing.startswith("view "):
-                answer = _Answer(None, f"there is no field '{parts[0]}'")
+                what = "set" if reference.form is Form.SET else "field"
+                answer = _Answer(None, f"there is no {what} '{parts[0].removesuffix('*')}'")
             name = f"{view.name}.{parts[0]}"
             self._answer(source, reference, answer, name, found_in={view.name})
             return
@@ -477,11 +552,15 @@ class _ModelGraph:
                 self._problem("LKML-I004", reference, message, view.name)
             return
         names = fields.names_from(block) if block else None
+        is_set = self.nodes[source].kind == "set"
         answers: dict[_Answer, set[str]] = defaultdict(set)
         for explore, own_alias in uses:
             answer = self._in_explore(explore, alias, name, reference)
             if answer.target or names is None or explore.includes(own_alias, names):
                 answers[answer].add(explore.explore.name)
+        if is_set and any(answer.target for answer in answers):
+            # It only has to work in the explores where the set is used
+            answers = {answer: found for answer, found in answers.items() if answer.target}
         everywhere = len(answers) == 1 and len(next(iter(answers.values()))) == len(
             {explore.explore.name for explore, _ in uses}
         )
@@ -509,9 +588,12 @@ class _ModelGraph:
         if reference.form is Form.UNKNOWN:
             self._undocumented(reference)
             return
-        if reference.form is Form.VALUE:
+        if reference.form is Form.VALUE or (reference.text == rules.ALL_FIELDS and not scope):
             return
-        if reference.form is Form.VIEW:
+        if reference.form is Form.SET and "." not in reference.text and not scope:
+            # In an explore, "view*" is every field of that view
+            reference = replace(reference, text=reference.text[:-1], form=Form.WHOLE_VIEW)
+        if reference.form in (Form.VIEW, Form.WHOLE_VIEW):
             answer = self._in_explore(names, reference.text, "", reference)
             found_in = {names.explore.name}
             self._answer(source, reference, answer, reference.text, found_in=found_in)
@@ -538,12 +620,14 @@ class _ModelGraph:
         return self._in_view(view, name, reference)
 
     def _in_view(self, view: str, name: str, reference: Reference) -> _Answer:
-        if reference.form is Form.VIEW:
+        if reference.form in (Form.VIEW, Form.WHOLE_VIEW):
             return _Answer(self._id("view", view))
         return self._lookup(view, name, reference)
 
     def _lookup(self, view: str, name: str, reference: Reference) -> _Answer:
         fields = self.views[view]
+        if reference.form is Form.SET:
+            return self._lookup_set(fields, name, reference)
         key = fields.key_of(name)
         if key:
             return _Answer(self._id("view", view, key, name))
@@ -556,9 +640,18 @@ class _ModelGraph:
             return _Answer(None)
         return _Answer(None, f"view '{view}' has no field '{name}'", no_field=True)
 
+    def _lookup_set(self, fields: ViewFields, name: str, reference: Reference) -> _Answer:
+        view, set_name = fields.view.name, name.removesuffix("*")
+        if name == rules.ALL_FIELDS:
+            self._unclear(reference, "outside the fields of an explore")
+            return _Answer(None)
+        if set_name in fields.sets:
+            return _Answer(self._id("view", view, "set", set_name))
+        return _Answer(None, f"view '{view}' has no set '{set_name}'")
+
     def _table_reference(self, source: str, kind: str, reference: Reference) -> bool:
         view, _, last = reference.text.rpartition(".")
-        if last != _TABLE_NAME or not view:
+        if last != rules.SQL_TABLE_NAME or not view:
             return False
         if view in self.views:
             self._add(source, kind, self._id("view", view), reference)
@@ -580,17 +673,19 @@ class _ModelGraph:
     ) -> None:
         """Add the link, or an unresolved link and its problem."""
         if answer.target:
-            # {{ id._value }} in the field "id" is about the field itself
-            if reference.form is Form.LOOKML or answer.target != source:
+            # {{ id._value }} in the field "id" is about the field itself, and it can list itself
+            about_itself = reference.is_liquid or reference.via == "drill_fields"
+            if answer.target != source or not about_itself:
                 self._add(source, reference.kind, answer.target, reference, only_in)
             return
         if self._is_template(source):
             return
-        lookml = reference.form is Form.LOOKML
+        lookml = not reference.is_liquid
         if lookml and reference.in_sql_comment and answer.missing:
             self._unclear(reference, "in a SQL comment")
             return
-        what = "view" if reference.form is Form.VIEW else "field"
+        whole = {Form.VIEW: "view", Form.WHOLE_VIEW: "view", Form.SET: "set"}
+        what = whole.get(reference.form, "field")
         target = f"{self.id}.unresolved:{what}:{name}"
         self._node(target, "unresolved", name, self.id, (), origin="unresolved")
         self._add(source, reference.kind, target, reference, only_in, resolved=False)
@@ -621,6 +716,7 @@ class _ModelGraph:
         link = self.links[source, kind, target]
         link.via.add(reference.via)
         link.commented = link.commented and reference.in_sql_comment
+        link.excluded = link.excluded and reference.excluded
         link.conditional = link.conditional and reference.kind == "conditional_ref"
         if only_in is None:
             link.explores = None

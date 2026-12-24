@@ -1,0 +1,133 @@
+"""Every fixed list of Looker keywords in this package, with the page that defines it.
+
+LookML can only be understood by knowing its keywords, so these lists have to be kept up to date
+by hand. The pages were read from 2026-12-22 to 2026-12-24. How the keywords are used is explained
+in docs/specs/02-lookml-edge-cases.md.
+
+"Seen in Looker" marks the few rules that Looker's documentation does not give, or gives
+differently. They come from a test in a real Looker instance.
+
+DOCS is https://docs.cloud.google.com/looker/docs
+"""
+
+from __future__ import annotations
+
+# --- Fields ---
+
+# DOCS/best-practices/error-redefinition-of-field, DOCS/reference/param-field-dimension-group
+FIELD_KINDS = frozenset({"dimension", "dimension_group", "measure", "filter", "parameter"})
+
+# DOCS/reference/param-field-dimension-group
+# Seen in Looker: without "timeframes" these 18 are shown, although the page says "every
+# timeframe option". "raw" is not shown, but ${created_raw} works.
+DEFAULT_TIMEFRAMES = (
+    *("date", "day_of_month", "day_of_week", "day_of_week_index", "day_of_year"),
+    *("hour", "hour_of_day", "minute", "month", "month_name", "month_num"),
+    *("quarter", "quarter_of_year", "time", "time_of_day", "week", "week_of_year", "year"),
+)
+HIDDEN_TIMEFRAME = "raw"
+UNNAMED_TIMEFRAME = "yesno"  # its field has the name of the group
+INTERVALS = ("second", "minute", "hour", "day", "week", "month", "quarter", "year")
+
+# --- Parameters that name a field ---
+
+# One field, as "field" or "view.field"
+FIELD_NAME_PARAMS = {
+    "label_from_parameter",  # DOCS/reference/param-field-label-from-parameter
+    "list_field",  # DOCS/reference/param-measure-types
+    "order_by_field",  # DOCS/reference/param-field-order-by-field
+    "suggest_dimension",  # DOCS/reference/param-field-suggest-dimension
+}
+# DOCS/reference/param-field-required-fields
+FIELD_NAME_LISTS = {"required_fields"}
+# Fields and sets, where "-" leaves one out
+FIELD_OR_SET_LISTS = {
+    # DOCS/reference/param-field-drill-fields, DOCS/reference/param-view-drill-fields
+    "drill_fields",
+    # DOCS/reference/param-explore-fields, DOCS/reference/param-explore-join-fields,
+    # DOCS/reference/param-view-set
+    "fields",
+}
+# DOCS/reference/param-explore-fields
+ALL_FIELDS = "ALL_FIELDS*"
+# Blocks with a "field" parameter: DOCS/reference/param-explore-access-filter.
+# Not documented: filters: { field: x value: "1" } is an older form of param-field-filters. Its page
+# only shows filters: [x: "1"].
+FIELD_BLOCKS = {"access_filter", "filters"}
+# DOCS/reference/param-explore-always-filter, DOCS/reference/param-explore-conditionally-filter
+EXPLORE_FILTER_BLOCKS = {"always_filter", "conditionally_filter"}
+# Blocks that contain more SQL: DOCS/reference/param-field-case and, for "create_process",
+# DOCS/reference/param-view-derived-table
+SQL_BLOCKS = {"case", "create_process", "when"}
+
+# --- ${...} ---
+
+# DOCS/sql-and-referring-to-lookml
+TABLE = "TABLE"
+SQL_TABLE_NAME = "SQL_TABLE_NAME"
+# DOCS/reusing-code-with-extends
+EXTENDED = "EXTENDED"
+EXTENDED_LIST = "EXTENDED*"
+
+# --- extends ---
+
+# DOCS/reusing-code-with-extends: values of parent and child are both kept. The key is the block
+# that holds the parameter.
+# Seen in Looker: always_filter is not on the page, and the filters of both apply.
+ADDITIVE = {
+    "dimension": {"action", "filters", "link"},
+    "measure": {"action", "filters", "link"},
+    "parameter": {"allowed_value"},
+    "derived_table": {"bind_filters", "dev_filters", "filters", "sorts"},
+    "always_filter": {"filters"},
+    "explore": {"access_filter", "aggregate_table", "join", "query"},
+}
+# They describe the object itself, so a child does not get them.
+# DOCS/reusing-code-with-extends, DOCS/lookml-refinements
+NOT_INHERITED = {"extends", "extension", "final"}
+# Blocks that merge parameter by parameter, besides fields.
+# Seen in Looker: always_filter, and a join that parent and child both have.
+MERGED_BLOCKS = {"always_filter", "derived_table", "join", "set"}
+# Has a name, but a derived table has only one: DOCS/reference/param-view-explore-source
+SINGLE_BLOCKS = {"explore_source"}
+
+# --- Derived tables and caching ---
+
+# A derived table with one of these is a PDT: DOCS/reference/param-view-derived-table
+PERSISTENCE = {"datagroup_trigger", "interval_trigger", "persist_for", "sql_trigger_value"}
+# DOCS/reference/param-view-datagroup-trigger, DOCS/reference/param-explore-persist-with,
+# DOCS/reference/param-model-persist-with
+DATAGROUP_PARAMS = {"datagroup_trigger", "persist_with"}
+
+# --- Liquid: DOCS/liquid-variable-reference ---
+
+# Where a field accepts Liquid, besides the parameters that start with "sql"
+LIQUID_PARAMS = {"description", "group_item_label", "group_label", "html", "label", "view_label"}
+LIQUID_BLOCKS = {"action", "link"}
+# {% parameter NAME %}
+LIQUID_NAME_TAGS = {"condition", "date_end", "date_start", "parameter"}
+# _filters['view.field'], row['view.field']
+LIQUID_FIELD_LOOKUPS = {"_filters", "row"}
+LIQUID_OTHER_LOOKUPS = {"_localization", "_user_attributes"}
+# {{ value }}, which can also be a field with that name
+LIQUID_VALUE = "value"
+# The other values of the field itself
+LIQUID_OWN_VALUES = {"filterable_value", "link", "linked_value", "rendered_value"}
+# What can follow "view.field.". The page: every variable, with an underscore in front
+LIQUID_FIELD_VARIABLES = {
+    *("_value", "_rendered_value", "_filterable_value", "_link", "_linked_value"),
+    *("_parameter_value", "_model", "_view", "_explore", "_field", "_query"),
+    *("_in_query", "_is_selected", "_is_filtered"),
+}
+LIQUID_IN_QUERY = "_in_query"  # also after a view name
+# Documented only with a view name in front of the field
+LIQUID_SCOPED_VARIABLES = {"_is_filtered", "_is_selected"}
+
+# The Liquid language itself: https://shopify.github.io/liquid
+LIQUID_BRANCHES = {"case", "for", "if", "unless"}
+LIQUID_SKIPPED = {"comment", "raw"}
+LIQUID_ASSIGNMENTS = {"assign", "capture", "for"}
+LIQUID_KEYWORDS = {
+    *("and", "or", "not", "contains", "in", "true", "false", "nil", "null", "empty", "blank"),
+    *("forloop", "limit", "offset", "reversed"),
+}

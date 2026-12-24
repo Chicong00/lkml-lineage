@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 
+from lkml_graph import looker_rules as rules
 from lkml_graph.model import Diagnostic, Severity
 from lkml_graph.parser import Block, Item, ListParam, Param
 from lkml_graph.project import Model, Project
@@ -77,9 +78,13 @@ class ResolvedObject:
 
 @dataclass(frozen=True)
 class ResolvedModel:
+    """``persist_with`` is written for the whole model, in the model or in files it includes."""
+
     name: str
     views: dict[str, ResolvedObject]
     explores: dict[str, ResolvedObject]
+    datagroups: dict[str, ResolvedBlock]
+    persist_with: tuple[ResolvedParam, ...]
     diagnostics: tuple[Diagnostic, ...]
 
 
@@ -87,32 +92,9 @@ def resolve_model(project: Project, model: Model) -> ResolvedModel:
     return _Resolver(project, model).resolve()
 
 
-FIELD_KEYS = frozenset({"dimension", "dimension_group", "measure", "filter", "parameter"})
-
 # dimension_group is not here: its own name is not a field, only the names it generates are
-_FIELD_NAMES = FIELD_KEYS - {"dimension_group"}
-
-# Values of parent and child are both kept. Key: the block that holds the parameter.
-_ADDITIVE = {
-    "dimension": {"action", "filters", "link"},
-    "measure": {"action", "filters", "link"},
-    "parameter": {"allowed_value"},
-    "derived_table": {"bind_filters", "dev_filters", "filters", "sorts"},
-    "always_filter": {"filters"},
-    "explore": {"access_filter", "aggregate_table", "join", "query"},
-}
-
-# They describe the object itself, so a child does not get them
-_NOT_INHERITED = {"extends", "extension", "final"}
-
-# Named, but a derived table has only one
-_SINGLE = {"explore_source"}
-
-# Blocks that are known to merge parameter by parameter, besides fields
-_CLEAR_BLOCKS = {"always_filter", "derived_table", "join", "set"}
-
-_EXTENDED = "${EXTENDED}"
-_EXTENDED_LIST = "EXTENDED*"
+_FIELD_NAMES = rules.FIELD_KINDS - {"dimension_group"}
+_EXTENDED = f"${{{rules.EXTENDED}}}"
 
 
 @dataclass
@@ -128,6 +110,8 @@ class _Resolver:
         self.project = project
         self.model = model
         self.definitions: dict[tuple[str, str], _Definition] = {}
+        self.datagroups: dict[str, ResolvedBlock] = {}
+        self.persist_with: list[ResolvedParam] = []
         self.resolved: dict[tuple[str, str], ResolvedObject] = {}
         self.in_progress: list[tuple[str, str]] = []
         self.diagnostics: set[Diagnostic] = set()
@@ -144,6 +128,8 @@ class _Resolver:
             self.model.name,
             {name: item for (kind, name), item in objects if kind == "view"},
             {name: item for (kind, name), item in objects if kind == "explore"},
+            self.datagroups,
+            tuple(self.persist_with),
             tuple(ordered),
         )
 
@@ -151,6 +137,8 @@ class _Resolver:
         for file in self.model.files:
             parsed = self.project.files.get(file)
             for item in parsed.items if parsed else ():
+                if item.key in ("datagroup", "persist_with"):
+                    self._caching(_convert(item, self.model.name, file))
                 if not isinstance(item, Block) or item.key not in ("view", "explore"):
                     continue
                 name = item.name or ""
@@ -162,12 +150,23 @@ class _Resolver:
                     definition.base = (item, file)
                 else:
                     first, first_file = definition.base
-                    message = (
-                        f"{item.key.capitalize()} '{name}' is defined twice in model "
-                        f"'{self.model.name}'. This one is ignored; the first is in "
-                        f"{first_file}, line {first.start_line}"
-                    )
-                    self._report("LKML-E003", file, item.start_line, message)
+                    place = _origin(first, name, first_file)
+                    self._report_twice(item.key, name, _origin(item, name, file), place)
+
+    def _caching(self, item: Resolved) -> None:
+        if isinstance(item, ResolvedParam):
+            self.persist_with.append(item)
+        elif isinstance(item, ResolvedBlock) and item.name:
+            first = self.datagroups.setdefault(item.name, item)
+            if first is not item:
+                self._report_twice(item.key, item.name, item.origins[0], first.origins[0])
+
+    def _report_twice(self, kind: str, name: str, origin: Origin, first: Origin) -> None:
+        message = (
+            f"{kind.capitalize()} '{name}' is defined twice in model '{self.model.name}'. "
+            f"This one is ignored; the first is in {first.file}, line {first.start_line}"
+        )
+        self._report("LKML-E003", origin.file, origin.start_line, message)
 
     def _check_refinements(self, kind: str, name: str, definition: _Definition) -> None:
         final = False
@@ -247,7 +246,7 @@ class _Resolver:
         items: list[Resolved] = []
         seen: set[tuple[str, str]] = set()
         for item in block.items:
-            if item.key in _NOT_INHERITED:
+            if item.key in rules.NOT_INHERITED:
                 continue
             if isinstance(item, Block) and item.name:
                 if (item.key, item.name) in seen:
@@ -280,7 +279,7 @@ class _Resolver:
         ``reported`` is set inside a block that was already reported as undocumented.
         """
         result = list(base)
-        additive = _ADDITIVE.get(inside, set())
+        additive = rules.ADDITIVE.get(inside, set())
         groups: dict[tuple[str, str | None], list[Resolved]] = {}
         for item in over:
             groups.setdefault(_identity(item), []).append(item)
@@ -332,10 +331,10 @@ class _Resolver:
                 value = new.value.replace(_EXTENDED, old.value)
                 return replace(new, value=value, origins=_join(old.origins, new.origins))
         else:
-            if _EXTENDED_LIST not in new.values:
+            if rules.EXTENDED_LIST not in new.values:
                 return new
             if isinstance(old, ResolvedList):
-                at = new.values.index(_EXTENDED_LIST)
+                at = new.values.index(rules.EXTENDED_LIST)
                 values = (*new.values[:at], *old.values, *new.values[at + 1 :])
                 return replace(new, values=values, origins=_join(old.origins, new.origins))
         origin = new.origins[-1]
@@ -386,7 +385,11 @@ def _origin(item: Item, owner: str, file: str) -> Origin:
 
 def _identity(item: Resolved) -> tuple[str, str | None]:
     """Items with the same identity override each other."""
-    name = item.name if isinstance(item, ResolvedBlock) and item.key not in _SINGLE else None
+    name = (
+        item.name
+        if isinstance(item, ResolvedBlock) and item.key not in rules.SINGLE_BLOCKS
+        else None
+    )
     return item.key, name
 
 
@@ -397,7 +400,7 @@ def _is_undocumented(item: Resolved, inside: str) -> bool:
     confirmed in Looker.
     """
     if isinstance(item, ResolvedBlock):
-        return item.key not in FIELD_KEYS | _CLEAR_BLOCKS
+        return item.key not in rules.FIELD_KINDS | rules.MERGED_BLOCKS
     # Documented as additive for dimensions, but not for these kinds of field
     return inside in ("dimension_group", "filter", "parameter") and item.key == "filters"
 

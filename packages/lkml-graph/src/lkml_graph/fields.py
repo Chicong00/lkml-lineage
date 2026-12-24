@@ -8,8 +8,8 @@ from __future__ import annotations
 from collections.abc import Iterator
 from dataclasses import dataclass
 
+from lkml_graph import looker_rules as rules
 from lkml_graph.resolve import (
-    FIELD_KEYS,
     Resolved,
     ResolvedBlock,
     ResolvedList,
@@ -17,16 +17,6 @@ from lkml_graph.resolve import (
     ResolvedObject,
     ResolvedParam,
 )
-
-# Used when a time group has no timeframes. Confirmed in Looker.
-DEFAULT_TIMEFRAMES = (
-    *("date", "day_of_month", "day_of_week", "day_of_week_index", "day_of_year"),
-    *("hour", "hour_of_day", "minute", "month", "month_name", "month_num"),
-    *("quarter", "quarter_of_year", "time", "time_of_day", "week", "week_of_year", "year"),
-)
-ALL_INTERVALS = ("second", "minute", "hour", "day", "week", "month", "quarter", "year")
-
-_ALL_FIELDS = "ALL_FIELDS*"
 
 
 def param(items: tuple[Resolved, ...], key: str) -> str | None:
@@ -62,16 +52,16 @@ class ViewFields:
         self.written: dict[str, ResolvedBlock] = {}
         self.groups: dict[str, ResolvedBlock] = {}
         self.generated: dict[str, GeneratedField] = {}
-        self.sets = {b.name: values(b.items, "fields") for b in blocks(view.items, "set")}
+        self.sets = {b.name: b for b in blocks(view.items, "set") if b.name}
         for block in view.items:
-            if isinstance(block, ResolvedBlock) and block.key in FIELD_KEYS and block.name:
+            if isinstance(block, ResolvedBlock) and block.key in rules.FIELD_KINDS and block.name:
                 target = self.groups if block.key == "dimension_group" else self.written
                 target.setdefault(block.name, block)
         self.clashes: list[GeneratedField] = []
         for group in self.groups.values():
             for field in _generate(group):
                 if field.name in self.written or field.name in self.generated:
-                    if field.part != "raw" or values(group.items, "timeframes"):
+                    if field.part != rules.HIDDEN_TIMEFRAME or values(group.items, "timeframes"):
                         self.clashes.append(field)
                 else:
                     self.generated[field.name] = field
@@ -107,10 +97,15 @@ def _generate(group: ResolvedBlock) -> Iterator[GeneratedField]:
     name, kind = group.name or "", param(group.items, "type")
     if kind == "time":
         # raw is not shown in an explore, but ${created_raw} works without timeframes too
-        for part in values(group.items, "timeframes") or (*DEFAULT_TIMEFRAMES, "raw"):
-            yield GeneratedField(name if part == "yesno" else f"{name}_{part}", name, part)
+        for part in values(group.items, "timeframes") or (
+            *rules.DEFAULT_TIMEFRAMES,
+            rules.HIDDEN_TIMEFRAME,
+        ):
+            yield GeneratedField(
+                name if part == rules.UNNAMED_TIMEFRAME else f"{name}_{part}", name, part
+            )
     elif kind == "duration":
-        for part in values(group.items, "intervals") or ALL_INTERVALS:
+        for part in values(group.items, "intervals") or rules.INTERVALS:
             yield GeneratedField(f"{part}s_{name}", name, part)
 
 
@@ -129,9 +124,15 @@ class ExploreNames:
 
     def includes(self, alias: str, names: set[str]) -> bool:
         """Whether any of these fields of view ``alias`` can be used in the explore."""
-        fields = values(self.explore.items, "fields")
+        # In an explore, "view*" is every field of that view
+        fields = tuple(
+            f"{entry[:-1]}.{rules.ALL_FIELDS}" if _is_view_set(entry.removeprefix("-")) else entry
+            for entry in values(self.explore.items, "fields")
+        )
         join = self.joins.get(alias) if alias != self.base else None
         join_fields = values(join.items, "fields") if join else ()
+        if join and not join_fields and any(item.key == "fields" for item in join.items):
+            return False  # fields: [] leaves out the whole view
         return any(
             self._selects(fields, alias, name, self.base)
             and self._selects(join_fields, alias, name, alias)
@@ -147,7 +148,7 @@ class ExploreNames:
         return selected
 
     def _matches(self, entry: str, alias: str, name: str, scope: str, seen: frozenset[str]) -> bool:
-        if entry == _ALL_FIELDS:
+        if entry == rules.ALL_FIELDS:
             return True
         view, dot, member = entry.rpartition(".")
         view = view if dot else scope
@@ -155,17 +156,21 @@ class ExploreNames:
             return False
         if not member.endswith("*"):
             return member == name
-        if member == _ALL_FIELDS:
+        if member == rules.ALL_FIELDS:
             return True
         fields = self.views.get(self.view_of.get(alias, ""))
-        members = fields.sets.get(member[:-1]) if fields else None
-        if members is None or member in seen:
+        block = fields.sets.get(member[:-1]) if fields else None
+        if block is None or member in seen:
             return False
         chosen = False
-        for item in members:
+        for item in values(block.items, "fields"):
             if self._matches(item.removeprefix("-"), alias, name, alias, seen | {member}):
                 chosen = not item.startswith("-")
         return chosen
+
+
+def _is_view_set(entry: str) -> bool:
+    return entry.endswith("*") and "." not in entry and entry != rules.ALL_FIELDS
 
 
 def explore_names(model: ResolvedModel, views: dict[str, ViewFields]) -> dict[str, ExploreNames]:

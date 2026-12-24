@@ -2,6 +2,8 @@
 
 Status: **Draft.** Rules that describe how Looker behaves link to the documentation page that says so. Behavior the documentation does not settle is marked **[OPEN]**: it is not implemented until it has been confirmed in a real Looker instance.
 
+The fixed lists of Looker keywords behind these rules are in one file, [looker_rules.py](../../packages/lkml-graph/src/lkml_graph/looker_rules.py), each with the page that defines it. A keyword that Looker adds later is not understood until it is added there: a new Liquid variable is reported as `I001`, but a new parameter that names a field is missed without a message.
+
 ## 0. Global rule: never crash
 Every failure becomes a diagnostic; the scan continues. Parse errors are per file: the file contributes no nodes, and one diagnostic `LKML-E001` is emitted with the line of the problem. Exit code policy is in spec 03.
 
@@ -18,7 +20,7 @@ Every failure becomes a diagnostic; the scan continues. Parse errors are per fil
 | LKML-W002 | warning | `extends` target not found, or `EXTENDED` with nothing to insert |
 | LKML-W003 | warning | Refinement of an object that doesn't exist |
 | LKML-W004 | warning | Circular `extends` / `include` |
-| LKML-E003 | error | Same view or explore name defined twice in one model (non-refinement) |
+| LKML-E003 | error | Same view, explore or datagroup name defined twice in one model (non-refinement) |
 | LKML-W006 | warning | A model file is included by another file (ignored) |
 | LKML-W007 | warning | The order of refinements is undefined, because a wildcard includes them |
 | LKML-I001 | info | Liquid/dynamic reference could not be statically resolved |
@@ -91,7 +93,7 @@ Every failure becomes a diagnostic; the scan continues. Parse errors are per fil
 - Every value keeps its **origins**: the definitions it was written in, with file and lines, the winning one last. A value built with `EXTENDED` has the parent's origins too.
 - `extends`, `extension` and `final` describe the object itself, so a child does not get them.
 - A value that arrives twice through a shared ancestor is kept once.
-- **[OPEN]** Looker's documentation says that the file of a child view must `include` the file of its parent ([source](https://docs.cloud.google.com/looker/docs/reference/param-view-extends)). Whether it is an error when only the model includes both files is not confirmed, so it is not reported.
+- **[OPEN]** Looker's documentation says that the file of a child view must `include` the file of its parent ([source](https://docs.cloud.google.com/looker/docs/reference/param-view-extends)). In a test (2026-12-24), Looker reported "Could not find a view named ..." until that `include` was added. Whether it is also an error when the model includes both files is not confirmed, so it is not reported.
 - Extending a missing object -> `W002`; the object keeps whatever it defines.
 - Refining a missing object -> `W003`; the refinement is ignored.
 - Extends cycle -> `W004` once; the `extends` that closes the cycle is dropped.
@@ -102,12 +104,19 @@ Every failure becomes a diagnostic; the scan continues. Parse errors are per fil
 | Case | Node | Edges |
 |---|---|---|
 | `sql_table_name: schema.tbl` | `table:schema.tbl` | view `derives_from` table |
-| `derived_table: { sql: ... }` | view (`derived_table_kind: sql`) | `derives_from` -> each `${other_view.SQL_TABLE_NAME}` referenced; plain table names in SQL are **not** parsed in v0.x (v2) |
-| `derived_table: { explore_source: x {...} }` (NDT) | view (`native`) | `derives_from` -> explore `x`; fields named in `column:`, `derived_column`, `filters` are **not linked yet** |
-| PDT (`datagroup_trigger`, `sql_trigger_value`, `persist_for`) | kind `pdt` | same as above; `datagroup_trigger` -> `references` datagroup node (**not yet**); `sql_trigger_value` stored as hash |
+| `derived_table: { sql: ... }`, also `sql_create` and `create_process` | view (`derived_table_kind: sql`) | `derives_from` -> each `${other_view.SQL_TABLE_NAME}` referenced; plain table names in SQL are **not** parsed in v0.x (v2) |
+| `derived_table: { explore_source: x {...} }` (NDT) | view (`native`) | `derives_from` -> explore `x`; `references` -> the explore's fields it names (see below) |
+| PDT (`datagroup_trigger`, `sql_trigger_value`, `interval_trigger`, `persist_for`) | kind `pdt` | same as above; `datagroup_trigger` -> `references` datagroup node (§10); `sql_trigger_value` stored as hash |
 | PDT -> PDT chains | | emerge from `${other.SQL_TABLE_NAME}`; cycles -> `W004` |
 | `${TABLE}.col` | | no edge: the view already `derives_from` its table (column-level is v2) |
 `SQL_TABLE_NAME` is recognised exactly as written, and the name before it is a view, not an alias.
+
+**Native derived tables** ([explore_source](https://docs.cloud.google.com/looker/docs/reference/param-view-explore-source), [native derived tables](https://docs.cloud.google.com/looker/docs/creating-ndts), read 2026-12-24):
+- The view `references` every field of the explore named in `column`, `filters`, `dev_filters`, `sorts`, `expression_custom_filter` and the `to_field` of `bind_filters`. Names mean what they mean in that explore.
+- `column: id {}` without `field` means `<explore name>.id`. If the explore's view has another name there (`view_name`), the documentation does not say what it means: `I003`.
+- `from_field` of `bind_filters` is a `conditional_ref`, because the documentation says it is the same as `{% condition %}`.
+- A `derived_column` only uses the names of other columns, so it has no edges. A `${...}` in it is `I003`.
+- Which field of the view reads which column is not linked: columns are v2.
 
 A view with both `sql_table_name` and `derived_table` is `E006`. When one of them arrives through `extends`, the documentation does not say which is used: both are linked, with `I003`.
 
@@ -125,7 +134,7 @@ Grammar: `${view.field}`, `${field}` (same view), `${TABLE}`, `${view.SQL_TABLE_
 - Any other form is reported as `W001`, never guessed.
 - `${...}` is read from every parameter whose name starts with `sql`.
 - These parameters name a field directly, as `field` or `view.field`: measure `filters`, `required_fields`, `order_by_field` (may name a `dimension_group`), `list_field`, `label_from_parameter`, `suggest_dimension`. With `suggest_explore`, the name belongs to that explore.
-- A field that an explore leaves out with `fields:` is not checked in that explore, which is [Looker's advice](https://docs.cloud.google.com/looker/docs/best-practices/flows/error-unknown-or-inaccessible-field) for avoiding a broken link.
+- A field that an explore leaves out with `fields:` (§10) is not checked in that explore, which is [Looker's advice](https://docs.cloud.google.com/looker/docs/best-practices/flows/error-unknown-or-inaccessible-field) for avoiding a broken link.
 - `extension: required` objects may be incomplete, so their unresolved references are not reported. Their children are checked.
 - One broken reference is reported once, on the line where it is written, however many children inherit it.
 - A view's own name does not work in an explore that joins it under another name. Looker reports "Inaccessible view" (confirmed 2026-12-22), and we emit `W001`.
@@ -181,3 +190,17 @@ Rule of thumb: **hard `references`** = always part of the compiled SQL; **`condi
 `extends_single`, `extends_multi`, `extends_chain` (3 levels), `extends_override_field`, `extends_explore`, `extends_required`, `extends_cycle`, `refine_stack`, `refine_final`, `refine_missing`, `include_glob`, `include_cycle`, `pdt_chain`, `ndt_explore_source`, `dimension_group_refs`, `join_alias_from`, `liquid_conditional`, `unresolved_ref`, `syntax_error`, `manifest_remote`.
 
 All fixtures are synthetic. Never commit LookML from a real project, even if sanitized.
+
+## 10. Sets, field lists and datagroups
+Based on Looker's pages on [set](https://docs.cloud.google.com/looker/docs/reference/param-view-set), `drill_fields` for [fields](https://docs.cloud.google.com/looker/docs/reference/param-field-drill-fields) and [views](https://docs.cloud.google.com/looker/docs/reference/param-view-drill-fields), `fields` for [explores](https://docs.cloud.google.com/looker/docs/reference/param-explore-fields) and [joins](https://docs.cloud.google.com/looker/docs/reference/param-explore-join-fields), and [datagroup](https://docs.cloud.google.com/looker/docs/reference/param-model-datagroup), read 2026-12-24.
+
+- A `set` is a node. Its fields and sets, and everything named in `drill_fields` and `fields`, are `references` edges. `-name` is an edge with `attrs.excluded`.
+- `name*` is a set of the same view, `view.name*` a set of another one. A missing field or set is `W001`.
+- `drill_fields` of a view applies to all its measures without their own. The edge starts at the view.
+- A set may name fields of a view that is not joined in every explore: Looker only needs the join where the set is used. So it is `W001` only when the name works in no explore. Whether each use of the set has the join is not checked.
+- **In an explore**, `fields` needs names with a view (otherwise `I003`), `view*` is every field of that view, and `ALL_FIELDS*` is everything, so it gets no edge.
+- **In a join**, `fields` can only name fields of that join (otherwise `W001`), and `fields: []` leaves all of them out.
+- **[OPEN]** `ALL_FIELDS*` in a set or in `drill_fields`: these pages do not describe it, so it is `I003` and not linked.
+- A `datagroup` is a node of the model whose includes reach it. `datagroup_trigger`, and `persist_with` of an explore, are edges to it. `persist_with` of the model is the default for its explores, so its edge starts at the model.
+- A datagroup that is not in the model is `W001`. `persist_with` set more than once for one model is **[OPEN]**: all are linked, with `I003`.
+- Not linked yet: fields named in `aggregate_table`, `query` and `test`.
