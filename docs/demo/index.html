@@ -366,7 +366,7 @@ function toMermaid(G,res){
   return L.concat([...links].sort()).join('\n');
 }
 
-/* ---- git diff engine (spec 04, v0.4) ---- */
+/* ---- git diff engine (spec 04, v0.3) ---- */
 function diffGraphs(Gb,Gh){
   const U={nodes:new Map(),edges:[],loc:new Map(),files:new Map(),diags:Gh.diags}, st=new Map();
   const outKey=(G,id)=>(G.ao.get(id)||[]).map(x=>x.to+'|'+x.e.k).sort().join(',');

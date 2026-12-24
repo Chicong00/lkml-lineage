@@ -38,7 +38,7 @@ The same format as a [JSON Schema](../../packages/lkml-graph/src/lkml_graph/grap
 | field | rule |
 |---|---|
 | `id` | See §5. Globally unique. |
-| `kind` | `model`, `explore`, `join`, `view`, `pdt`, `dimension`, `dimension_group`, `measure`, `parameter`, `filter`, `set`, `datagroup`, `table`, `unresolved` (the missing end of a broken link), `dashboard` (v0.4), reserved: `column` (v2). |
+| `kind` | `model`, `explore`, `join`, `view`, `pdt`, `dimension`, `dimension_group`, `measure`, `parameter`, `filter`, `set`, `datagroup`, `table`, `unresolved` (the missing end of a broken link), `dashboard` (v0.3), reserved: `column` (v2). |
 | `parent` | Containing node id or `null` (field->view, set->view, join->explore, view->model, explore->model, datagroup->model). |
 | `source_location` | `file`, `start_line` (1-based), `end_line` (see §4). `null` for `table` and `unresolved`. Refined views and explores carry `extra_locations: [...]`, one per refinement, in the order they apply. |
 | `attrs` | Kind-specific, small, whitelisted: the JSON Schema lists them all. Never raw SQL (diff noise); SQL stored as `sql_hash`, over all `sql*` parameters with whitespace collapsed. |

@@ -29,7 +29,7 @@ Status: **Draft.** Binary name: `lkml-graph`. All commands accept `--project <di
 
 **`lkml-graph export --format json|mermaid [--select <selector>] [--direction LR|TB] [--collapse view|field]`** — serialized graph or subgraph. Mermaid output is deterministic (sorted nodes/edges, no layout hints).
 
-**`lkml-graph diff --base <ref> --head <ref> [--format json|markdown|text] [--depth N] [--fail-on none|broken|impacted|added|modified|deleted]`** — Git impact diff (v0.4). `--head` defaults to working tree (`WORKTREE`). Reads refs through `git worktree`/`git archive` into a temp dir; never touches the user's working tree.
+**`lkml-graph diff --base <ref> --head <ref> [--format json|markdown|text] [--out FILE] [--depth N] [--fail-on none|broken|impacted|added|modified|deleted]`** — Git impact diff (v0.3). `--format markdown` writes a summary with a graph, to paste into a pull request (spec 04 §5). The base is the merge base of the two refs. `--head` defaults to the working tree (`WORKTREE`), or to `HEAD` with `--format markdown`. Reads refs through `git worktree`/`git archive` into a temp dir; never touches the user's working tree.
 
 **`lkml-graph serve [--stdio]`** — long-running engine for editors (§4). Default and only transport in v0.x: stdio.
 
@@ -76,15 +76,16 @@ Lifecycle: extension spawns the engine once per workspace; `initialize` -> `init
 | `graph/location` | `{ nodeId }` | `{ file, startLine, endLine, extraLocations[] }` (jump-to-code from graph click) |
 | `graph/impactCount` | `{ file }` | `{ blocks: [{ nodeId, startLine, upstream, downstream }] }` (CodeLens) |
 | `graph/diff` | `{ base, head, depth? }` | `{ nodes, edges, changed: [{ nodeId, status }], impacted: [{ nodeId, severity, why: [{ nodeId, edgeKind }] }], broken, notImpacted }` (severity rules: spec 04) |
+| `graph/diffText` | `{ base }` | `{ markdown, uncommitted: [file] }` (**Copy for pull request**: the same text as `diff --format markdown`) |
 | `graph/search` | `{ query, limit?: 12 }` | `{ hits: [{ nodeId, kind, file, line }], total }` (every word must match; name matches rank first) |
 | `shutdown` | | `null` |
 
 ### Notifications
-Extension -> engine: `workspace/filesChanged { files: [{ path, change: "created"|"changed"|"deleted" }] }`, `workspace/unsavedBuffer { path, text }` (optional; unsaved edits).
+Extension -> engine: `workspace/filesChanged { files: [{ path, change: "created"|"changed"|"deleted" }] }`, `workspace/unsavedBuffer { path, text }` (reserved; the graph is updated on save).
 Engine -> extension: `graph/updated { version, changedNodes: [nodeId], diagnostics }`, `engine/progress { token, message, percent? }`, `engine/log { level, message }`.
 
 ### Errors
-JSON-RPC error codes: `-32602` invalid params (bad selector), `1001` project not found, `1002` git ref not found, `1003` truncated (informational result, not error), `1099` internal. Parse errors in LookML are **never** protocol errors; they are diagnostics.
+JSON-RPC error codes: `-32602` invalid params (bad selector), `1001` project not found, `1002` git ref not found, `1003` truncated (informational result, not error), `1099` internal. Parse errors in LookML are **never** protocol errors; they are diagnostics. When a saved file cannot be parsed, the engine keeps the last version it could read and reports the file as outdated, so its fields do not look deleted.
 
 ### Contract guarantees
 - Node/edge payload shape is exactly spec 01 (no extra layout fields; the webview computes layout with ELK locally).
