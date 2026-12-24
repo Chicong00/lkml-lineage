@@ -33,6 +33,8 @@ INTERVALS = ("second", "minute", "hour", "day", "week", "month", "quarter", "yea
 
 # One field, as "field" or "view.field"
 FIELD_NAME_PARAMS = {
+    "based_on",  # DOCS/reference/param-measure-types, for type: period_over_period
+    "based_on_time",  # the same
     "label_from_parameter",  # DOCS/reference/param-field-label-from-parameter
     "list_field",  # DOCS/reference/param-measure-types
     "order_by_field",  # DOCS/reference/param-field-order-by-field
@@ -59,6 +61,18 @@ EXPLORE_FILTER_BLOCKS = {"always_filter", "conditionally_filter"}
 # Blocks that contain more SQL: DOCS/reference/param-field-case and, for "create_process",
 # DOCS/reference/param-view-derived-table
 SQL_BLOCKS = {"case", "create_process", "when"}
+
+# --- Columns ---
+
+# A dimension or measure without "sql" reads the column that has its name:
+# DOCS/reference/param-field-sql. These types do not:
+# DOCS/reference/param-dimension-filter-parameter-types, DOCS/reference/param-measure-types
+TYPES_WITHOUT_COLUMN = {
+    "dimension": {"distance", "duration", "location"},
+    "measure": {"count", "list", "period_over_period"},
+}
+# Parameters that say what a field contains, so that its name does not matter
+FIELD_CONTENT = {"case", "sql"}
 
 # --- ${...} ---
 

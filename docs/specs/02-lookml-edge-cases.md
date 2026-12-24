@@ -108,15 +108,19 @@ Every failure becomes a diagnostic; the scan continues. Parse errors are per fil
 | `derived_table: { explore_source: x {...} }` (NDT) | view (`native`) | `derives_from` -> explore `x`; `references` -> the explore's fields it names (see below) |
 | PDT (`datagroup_trigger`, `sql_trigger_value`, `interval_trigger`, `persist_for`) | kind `pdt` | same as above; `datagroup_trigger` -> `references` datagroup node (§10); `sql_trigger_value` stored as hash |
 | PDT -> PDT chains | | emerge from `${other.SQL_TABLE_NAME}`; cycles -> `W004` |
-| `${TABLE}.col` | | no edge: the view already `derives_from` its table (column-level is v2) |
+| `${TABLE}.col` | | only in a native derived table: `references` -> the explore field that the column contains (see below). Otherwise no edge: the view already `derives_from` its table (column-level is v2) |
 `SQL_TABLE_NAME` is recognised exactly as written, and the name before it is a view, not an alias.
 
 **Native derived tables** ([explore_source](https://docs.cloud.google.com/looker/docs/reference/param-view-explore-source), [native derived tables](https://docs.cloud.google.com/looker/docs/creating-ndts), read 2026-12-24):
 - The view `references` every field of the explore named in `column`, `filters`, `dev_filters`, `sorts`, `expression_custom_filter` and the `to_field` of `bind_filters`. Names mean what they mean in that explore.
 - `column: id {}` without `field` means `<explore name>.id`. If the explore's view has another name there (`view_name`), the documentation does not say what it means: `I003`.
 - `from_field` of `bind_filters` is a `conditional_ref`, because the documentation says it is the same as `{% condition %}`.
-- A `derived_column` only uses the names of other columns, so it has no edges. A `${...}` in it is `I003`.
-- Which field of the view reads which column is not linked: columns are v2.
+- **A field of the view `references` the explore fields that it reads through a column**, with `via: ["column"]`, so a change reaches the exact field and not only the view:
+  - `${TABLE}.<column>` reads that column. The column can be quoted.
+  - A dimension or measure without `sql` reads the column [that has its name](https://docs.cloud.google.com/looker/docs/reference/param-field-sql), except `type: count`, `list`, `period_over_period`, `location`, `distance` and `duration`.
+  - A `derived_column` contains the columns that its SQL names. These are names on their own, outside strings and comments, that are exactly the name of a `column`.
+- Not documented, so `I003` and no link: a column that the table does not have (including one that only differs in upper and lower case), a `dimension_group` without `sql` that has the name of a column, a `${...}` in a `derived_column`, and a `derived_column` that uses another one.
+- A derived table written in SQL has no such links: its columns are v2.
 
 A view with both `sql_table_name` and `derived_table` is `E006`. When one of them arrives through `extends`, the documentation does not say which is used: both are linked, with `I003`.
 

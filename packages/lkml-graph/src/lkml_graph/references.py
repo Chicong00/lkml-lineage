@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 from lkml_graph import looker_rules as rules
 from lkml_graph.fields import param
-from lkml_graph.liquid import Form, scan
+from lkml_graph.liquid import Form, Scan, scan
 from lkml_graph.resolve import Origin, Resolved, ResolvedBlock, ResolvedList, ResolvedParam
 
 _REFERENCE = re.compile(r"\$\{([^{}]*)\}")
@@ -16,6 +16,10 @@ _REFERENCE = re.compile(r"\$\{([^{}]*)\}")
 _STRING_OR_COMMENT = re.compile(
     r"'(?:[^']|'')*'|\"[^\"]*\"|(?P<comment>--[^\n]*|/\*.*?\*/)", re.DOTALL
 )
+# ${TABLE}.column, where the column can be quoted
+_COLUMN = re.compile(r"\$\{TABLE\}\s*\.\s*[\"`\[]?(\w+)")
+# A name on its own: not a function, and not a part of another name
+_WORD = re.compile(r"(?<![\w.$])[A-Za-z_]\w*(?![\w.])(?!\s*\()")
 
 
 @dataclass(frozen=True)
@@ -123,13 +127,41 @@ def _in_text(item: ResolvedParam, via: str) -> Iterator[Reference]:
         yield Reference(name, via, item.origins[-1], form)
 
 
-def find_in_sql(item: ResolvedParam) -> Iterator[Reference]:
-    text, liquid, origin = item.value, scan(item.value), item.origins[-1]
+def find_columns(items: tuple[Resolved, ...]) -> Iterator[Reference]:
+    """Columns that a field reads with ``${TABLE}.column``. ``text`` is the column."""
+    for item in items:
+        if isinstance(item, ResolvedBlock) and item.key in rules.SQL_BLOCKS:
+            yield from find_columns(item.items)
+        elif isinstance(item, ResolvedParam) and item.key.startswith("sql"):
+            liquid = scan(item.value)
+            hidden = _comments(_without_liquid(item.value, liquid)) + liquid.skipped
+            for match in _COLUMN.finditer(item.value):
+                if not _inside(match.start(), hidden):
+                    conditional = _inside(match.start(), liquid.branches)
+                    origin = item.origins[-1]
+                    yield Reference(match[1], "column", origin, conditional=conditional)
+
+
+def find_words(item: ResolvedParam) -> set[str]:
+    """The names in SQL that are not functions, strings or comments."""
+    sql = _without_liquid(item.value, scan(item.value))
+    return set(_WORD.findall(_STRING_OR_COMMENT.sub(" ", sql)))
+
+
+def _without_liquid(sql: str, liquid: Scan) -> str:
     # Quotes and dashes inside Liquid code are not SQL
-    sql = text
     for start, end in liquid.code:
         sql = sql[:start] + " " * (end - start) + sql[end:]
-    comments = [m.span() for m in _STRING_OR_COMMENT.finditer(sql) if m["comment"] is not None]
+    return sql
+
+
+def _comments(sql: str) -> list[tuple[int, int]]:
+    return [m.span() for m in _STRING_OR_COMMENT.finditer(sql) if m["comment"] is not None]
+
+
+def find_in_sql(item: ResolvedParam) -> Iterator[Reference]:
+    text, liquid, origin = item.value, scan(item.value), item.origins[-1]
+    comments = _comments(_without_liquid(text, liquid))
     for start, name, form in liquid.names:
         yield Reference(name, item.key, origin, form, _inside(start, comments))
     for match in _REFERENCE.finditer(text):

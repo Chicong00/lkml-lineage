@@ -23,9 +23,11 @@ from lkml_graph.model import Diagnostic, Severity
 from lkml_graph.project import Model, Project
 from lkml_graph.references import (
     Reference,
+    find_columns,
     find_in_explore_source,
     find_in_sql,
     find_references,
+    find_words,
 )
 from lkml_graph.resolve import (
     Origin,
@@ -161,6 +163,7 @@ class _Answer:
     target: str | None
     missing: str = ""
     no_field: bool = False  # the view exists, but not the field
+    name: str = ""  # only for a column: the field it contains, as written
 
 
 class _Link:
@@ -192,6 +195,8 @@ class _ModelGraph:
         self.problems: dict[tuple[str, str, int, str], set[str]] = defaultdict(set)
         # view -> the explores that use it and the name it has there
         self.uses: dict[str, list[tuple[ExploreNames, str]]] = defaultdict(list)
+        # native derived table -> its columns -> the explore fields they contain
+        self.columns: dict[str, dict[str, list[_Answer]]] = {}
         for names in self.explores.values():
             if not names.explore.extension_required:
                 for alias, view in names.view_of.items():
@@ -309,6 +314,28 @@ class _ModelGraph:
         for reference in find_references(block.items, in_field=True):
             used_by = None if block.key == "set" else block
             self._view_level_reference(fields, used_by, field_id, reference)
+        if view.name in self.columns:
+            self._reads_columns(self.columns[view.name], field_id, block)
+
+    def _reads_columns(
+        self, columns: dict[str, list[_Answer]], field_id: str, block: ResolvedBlock
+    ) -> None:
+        """Links from a field of a native derived table to the explore fields it contains."""
+        found = list(find_columns(block.items))
+        name, origin = block.name or "", block.origins[-1]
+        if not any(item.key in rules.FIELD_CONTENT for item in block.items):
+            own = Reference(name, "column", origin)
+            exempt = rules.TYPES_WITHOUT_COLUMN.get(block.key)
+            if exempt is not None and param(block.items, "type") not in exempt:
+                found.append(own)
+            elif block.key == "dimension_group" and name in columns:
+                self._unclear(own, "for a dimension_group without sql")
+        for reference in found:
+            if reference.text not in columns and not self._is_template(field_id):
+                where = "in a native derived table that has no column with exactly this name"
+                self._unclear(reference, where)
+            for answer in columns.get(reference.text, ()):
+                self._answer(field_id, reference, answer, answer.name)
 
     def _find_block(self, view: str, like: ResolvedBlock) -> ResolvedBlock | None:
         fields = self.views[view]
@@ -342,6 +369,20 @@ class _ModelGraph:
     def _native(
         self, fields: ViewFields, view_id: str, source: ResolvedBlock, names: ExploreNames
     ) -> None:
+        columns: dict[str, list[_Answer]] = {
+            block.name or "": [] for block in blocks(source.items, "column")
+        }
+        self.columns[fields.view.name] = columns
+        for block in blocks(source.items, "column"):
+            text = param(block.items, "field") or f"{names.explore.name}.{block.name}"
+            alias, _, member = text.rpartition(".")
+            # The others are reported below, because their meaning is unclear
+            if alias and (alias in names.view_of or alias != names.explore.name):
+                reference = Reference(text, block.key, block.origins[-1])
+                # The view reports a broken column, so the fields that read it do not
+                answer = replace(self._in_explore(names, alias, member, reference), missing="")
+                columns[block.name or ""].append(replace(answer, name=text))
+        self._derived_columns(source, columns)
         for reference in find_in_explore_source(source):
             alias, _, _ = reference.text.partition(".")
             if (
@@ -352,14 +393,28 @@ class _ModelGraph:
                 self._unclear(reference, f"in explore '{alias}', whose view has another name")
             else:
                 self._explore_reference(names, view_id, reference, None)
-        for column in blocks(source.items, "derived_column"):
-            for reference in find_references(column.items):
-                self._unclear(reference, "in a derived_column")
         for bind in blocks(source.items, "bind_filters"):
             field = param(bind.items, "from_field")
             if field:  # Looker's docs: the same as {% condition from_field %}
                 reference = Reference(field, bind.key, bind.origins[-1], conditional=True)
                 self._view_level_reference(fields, None, view_id, reference)
+
+    def _derived_columns(self, source: ResolvedBlock, columns: dict[str, list[_Answer]]) -> None:
+        """A derived_column is calculated from the columns that its SQL names."""
+        derived = blocks(source.items, "derived_column")
+        others = {block.name for block in derived} - set(columns)
+        found: dict[str, list[_Answer]] = {}
+        for block in derived:
+            for reference in find_references(block.items):
+                self._unclear(reference, "in a derived_column")
+            sql = next((i for i in block.items if i.key == "sql"), None)
+            words = find_words(sql) if isinstance(sql, ResolvedParam) else set()
+            found[block.name or ""] = [a for word in sorted(words) for a in columns.get(word, [])]
+            for word in sorted(words & (others - {block.name})):
+                reference = Reference(word, "derived_column", block.origins[-1])
+                self._unclear(reference, "in another derived_column")
+        for name, answers in found.items():
+            columns.setdefault(name, answers)
 
     def _caching(self, source: str, items: Iterable[Resolved]) -> None:
         """Links to datagroups. A default for a whole model is linked from the model."""
