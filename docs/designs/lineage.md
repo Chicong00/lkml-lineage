@@ -1,6 +1,6 @@
 # Lineage in the editor
 
-*Built: the lineage at the cursor. The [diff](diff.md) in the editor is next.*
+*Built: the lineage at the cursor, the changes of the branch, and search.*
 
 What the VS Code extension shows for one object, and how it gets it from `lkml-graph`.
 
@@ -38,9 +38,22 @@ The innermost object whose code contains the line of the cursor.
 - Boxes can be dragged. They stay there until another object is chosen or **Reset layout** is clicked.
 - It is updated when a file is saved, created or deleted, also by Git. While a file has unsaved changes its lines can differ from the saved file, so the panel keeps the graph and asks to save.
 - A file that cannot be read, for example because a `}` is missing, keeps its last readable version, so that its fields do not look deleted. The panel names the file.
-- A color stands for a kind of object or link, never for a direction or a change. When several links are joined into one arrow, it has the color of the first of `extends`, `derives_from`, `joins`, `references`, `contains`. An arrow to something that is not found is always red.
+- The mark of an object and its arrows have the color of their kind, never of a direction or a change. What happened to an object on this branch is written as a word. When several links are joined into one arrow, it has the color of the first of `extends`, `derives_from`, `joins`, `references`, `contains`. An arrow to something that is not found is always red.
 - The name of a field is shown before its type: when there is no room for both, the type is cut or left out. The tooltip has both.
 - A legend explains the colors and arrows that are in the current graph. The user can close it.
+
+- 🔑 is a dimension with `primary_key: yes`.
+- Search finds objects whose name, view and kind contain every word. The best match of the name comes first, own objects before inherited ones.
+
+### Changes
+A second tab shows the [diff](diff.md) of the branch, by the same rules and with the same counts as `lkml-graph diff`.
+
+- It compares the files on disk with the commit where the branch left the chosen branch. The first choice is the default branch of `origin` that Git knows, else `main`, else `master`. If none exists, the user has to choose. The panel always names the branch, and remembers the choice for the folder.
+- It shows what is changed, broken and affected in one model, with the links between them. The user can choose another model. The counts are for all models.
+- A broken link is drawn from the deleted object, or from the name that is not found. Also when it only displays something, which the graph of the pull request leaves out.
+- A deleted object has no code to open. Its tooltip says where it was.
+- The same words are shown in the lineage, and the tab has the number of changes.
+- It is updated with the lineage, and after a commit or a change of branch.
 
 ## 4. Protocol
 The extension starts `lkml-graph serve --stdio` once for each window. They exchange JSON-RPC 2.0 messages with the `Content-Length` headers of the [Language Server Protocol](https://microsoft.github.io/language-server-protocol/). Messages for people go to stderr.
@@ -50,11 +63,14 @@ The extension starts `lkml-graph serve --stdio` once for each window. They excha
 | `initialize` | `protocol: 1` | `protocol`, `engine_version`. Another protocol number is an error |
 | `graph/at` | `file` (full path), `line` (from 1) | `ids` (one for each model), `message`, `unreadable` (files), `version` |
 | `graph/lineage` | `id`, `up`, `down` (`null`: no limit), `open` (ids of views to show all fields of, may be left out) | `focus`, `level`, `nodes`, `arrows`, `explores`, `total`, `version` |
+| `graph/changes` | `file`, `base` (branch, or `null`), `model` (id, or `null`) | `base`, `branches`, `message`, `commit`, `changed` (number), `summary`, `model`, `models`, `nodes`, `arrows`, `explores`, `total`, `statuses` (a word for each object of every model), `problems`, `unreadable`, `version` |
+| `graph/search` | `file`, `text` | `found` (12 at most), `total` |
 | `workspace/filesChanged` | | None, it is a notification. The project is read again with the next question |
 | `shutdown` | | `null`, and the program ends. It also ends when its input is closed |
 
 - `graph/at` finds the project of the file, like the [commands](commands.md) do. A file of an imported project stays in the project that imports it.
 - `hidden` of a node is the number of fields of a view that are not shown.
+- A problem with the base, such as a branch that does not exist, is the `message` of `graph/changes` and not an error, so that the user can choose another one. The rest is then left out.
 - `version` changes when the project was read again.
 - Errors: `-32601` unknown method, `-32602` wrong parameters, `-32603` internal, `1001` the project cannot be loaded. The text is shown to the user. Problems in the LookML are never errors.
 

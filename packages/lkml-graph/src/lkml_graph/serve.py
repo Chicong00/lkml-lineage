@@ -13,13 +13,19 @@ from typing import Any, BinaryIO
 
 from lkml_graph import __version__
 from lkml_graph.cache import ParseCache
+from lkml_graph.changes import ChangedItem, changes
+from lkml_graph.diff import compare
+from lkml_graph.git import Repository
 from lkml_graph.graph import Graph, Node, build_graph
-from lkml_graph.lineage import lineage, nodes_at
+from lkml_graph.lineage import Arrow, lineage, nodes_at, search
 from lkml_graph.model import ProjectError
 from lkml_graph.project import Project, Version, find_project, load_project
+from lkml_graph.report import Rows, place
 from lkml_graph.resolve import Origin
+from lkml_graph.versions import load_base, load_disk, unreadable
 
 PROTOCOL = 1
+SEARCH_LIMIT = 12
 
 UNKNOWN_METHOD, WRONG_PARAMS, INTERNAL, PROJECT = -32601, -32602, -32603, 1001
 
@@ -64,11 +70,14 @@ class _Engine:
             "initialize": self._initialize,
             "graph/at": self._at,
             "graph/lineage": self._lineage,
+            "graph/changes": self._changes,
+            "graph/search": self._search,
             "workspace/filesChanged": self._files_changed,
         }
         self.root: Path | None = None
         self.project: Project | None = None
         self.graph: Graph | None = None
+        self.base: tuple[tuple[Path, str], Project, Graph] | None = None
         self.is_outdated = False
         self.version = 0
 
@@ -84,11 +93,7 @@ class _Engine:
         self.is_outdated = True  # read again when the next question comes
 
     def _at(self, params: dict[str, Any]) -> dict[str, Any]:
-        path, line = Path(_get(params, "file", str)).resolve(), _get(params, "line", int)
-        if self.project is None or not _is_imported(self.project, path):
-            root = find_project(path.parent)
-            if root != self.root:
-                self.root, self.project, self.graph = root, None, None
+        path, line = self._open(params), _get(params, "line", int)
         project, graph = self._load()
         name = _name(project, path)
         nodes = nodes_at(graph, name, line) if name else []
@@ -98,7 +103,7 @@ class _Engine:
         return {
             "ids": [node.id for node in nodes],
             "message": message,
-            "unreadable": sorted({d.file for d in project.diagnostics if d.code == "LKML-E001"}),
+            "unreadable": sorted(unreadable(project)),
             "version": self.version,
         }
 
@@ -130,21 +135,99 @@ class _Engine:
                 }
                 for item in found.items
             ],
-            "arrows": [
-                {
-                    "source": arrow.source,
-                    "target": arrow.target,
-                    "kinds": arrow.kinds,
-                    "conditional": arrow.conditional,
-                    "only_displays": arrow.only_displays,
-                    "resolved": arrow.resolved,
-                }
-                for arrow in found.arrows
-            ],
+            "arrows": [_arrow(arrow) for arrow in found.arrows],
             "explores": [{"id": key, "name": names[key]} for key in found.explores],
             "total": found.total,
             "version": self.version,
         }
+
+    def _changes(self, params: dict[str, Any]) -> dict[str, Any]:
+        """A problem with the base is not an error: the user can choose another one."""
+        self._open(params)
+        base, model = params.get("base"), params.get("model")
+        if any(value is not None and type(value) is not str for value in (base, model)):
+            raise _WrongParamsError("'base' and 'model' must be text or null")
+        project, graph = self._load()
+        answer: dict[str, Any] = {"base": base, "branches": [], "message": None}
+        try:
+            repository = Repository(project.folders[""])
+            answer["branches"] = repository.branches()
+            answer["base"] = base = base or repository.default_branch()
+            if base is None:
+                raise ProjectError("Choose the branch that your changes started from")
+            commit = repository.merge_base(repository.commit(base), repository.commit("HEAD"))
+            before, old, after, new = self._both(repository, commit, project, graph)
+        except ProjectError as error:
+            return {**answer, "message": str(error), "version": self.version}
+        diff = compare(old, new)
+        rows, found = Rows(diff), changes(diff, old, new, model)
+        return {
+            **answer,
+            "commit": commit,
+            "changed": len(rows.changed),
+            "summary": rows.summary,
+            "model": found.model,
+            "models": [{"id": key, "name": diff.nodes[key].name} for key in found.models],
+            "nodes": [_describe_changed(after, item) for item in found.items],
+            "arrows": [_arrow(arrow) for arrow in found.arrows],
+            "explores": [{"id": node.id, "name": node.name} for node in found.explores],
+            "total": found.total,
+            "statuses": found.statuses,
+            "problems": [
+                f"{d.file}:{d.line}: {d.message}" for d in diff.problems if d.code != "LKML-W001"
+            ],
+            "unreadable": sorted(unreadable(before) | unreadable(after)),
+            "version": self.version,
+        }
+
+    def _both(
+        self, repository: Repository, commit: str, project: Project, graph: Graph
+    ) -> tuple[Project, Graph, Project, Graph]:
+        """The same two sides as ``lkml-graph diff``. What is in memory is used when it is equal."""
+        cache, key = ParseCache(repository.root), (repository.root, commit)
+        if self.base is None or self.base[0] != key:
+            before = load_base(repository, commit, cache)
+            self.base = key, before, build_graph(before)
+        _, before, old = self.base
+        only = repository.files_on_disk()
+        own = (name for name in project.files if not name.startswith("//"))
+        if unreadable(project) or not only.issuperset(own):
+            project = load_disk(repository, cache, before.files)
+            graph = build_graph(project)
+        if unreadable(before):
+            before = load_base(repository, commit, cache, project.files)
+            old = build_graph(before)
+        cache.save()
+        return before, old, project, graph
+
+    def _search(self, params: dict[str, Any]) -> dict[str, Any]:
+        self._open(params)
+        words = _get(params, "text", str)
+        _, graph = self._load()
+        names = {node.id: node.name for node in graph.nodes}
+        found = search(graph, words)
+        return {
+            "found": [
+                {
+                    "id": node.id,
+                    "kind": node.kind,
+                    "label": label,
+                    "model": names.get(node.id.split(".", 1)[0], ""),
+                    "origin": node.origin,
+                }
+                for node, label in found[:SEARCH_LIMIT]
+            ],
+            "total": len(found),
+        }
+
+    def _open(self, params: dict[str, Any]) -> Path:
+        """Go to the project of the file."""
+        path = Path(_get(params, "file", str)).resolve()
+        if self.project is None or not _is_imported(self.project, path):
+            root = find_project(path.parent)
+            if root != self.root:
+                self.root, self.project, self.graph = root, None, None
+        return path
 
     def _load(self) -> tuple[Project, Graph]:
         if self.project and self.graph and not self.is_outdated:
@@ -169,7 +252,32 @@ def _describe(project: Project, node: Node) -> dict[str, Any]:
         "parent": node.parent,
         "origin": node.origin,
         "type": node.attrs.get("type"),
+        "primary_key": bool(node.attrs.get("primary_key")),
         "place": _place(project, node.locations[0]) if node.locations else None,
+    }
+
+
+def _describe_changed(project: Project, item: ChangedItem) -> dict[str, Any]:
+    state = item.state
+    is_deleted = state is not None and state.change == "deleted"
+    return {
+        **_describe(project, item.node),
+        "place": None if is_deleted or not item.location else _place(project, item.location),
+        "was": place(item.location) if is_deleted else None,
+        "change": state.change if state else None,
+        "parameters": state.parameters if state else (),
+        "severity": state.severity if state else None,
+    }
+
+
+def _arrow(arrow: Arrow) -> dict[str, Any]:
+    return {
+        "source": arrow.source,
+        "target": arrow.target,
+        "kinds": arrow.kinds,
+        "conditional": arrow.conditional,
+        "only_displays": arrow.only_displays,
+        "resolved": arrow.resolved,
     }
 
 

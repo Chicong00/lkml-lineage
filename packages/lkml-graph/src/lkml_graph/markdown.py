@@ -11,8 +11,8 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from urllib.parse import quote
 
-from lkml_graph.diff import RELATED, Diff
-from lkml_graph.report import Row, Rows, place
+from lkml_graph.diff import BROKEN, Diff
+from lkml_graph.report import Row, Rows, place, states
 from lkml_graph.resolve import Origin
 
 MAX_BOXES = 30
@@ -151,20 +151,10 @@ def _draw(
 
 def _boxes(diff: Diff, rows: Rows) -> dict[str, _Box]:
     """Changed, broken and affected objects. ``rows`` has the names."""
-    linked = {end for arrow in diff.arrows for end in (arrow.source, arrow.target)}
-    status = {c.node.id: _Box("", _change(c.parameters, c.status), c.status) for c in diff.changes}
-    shown = linked | {c.node.id for c in diff.changes if c.part_of is None}
-    for impact in diff.impacts:
-        if impact.severity == RELATED:
-            continue
-        shown.add(impact.node.id)
-        if impact.severity == "broken":
-            before = status.get(impact.node.id)
-            text = f"{before.text}, broken" if before else "broken"
-            status[impact.node.id] = _Box("", text, "broken")
+    found = states(diff)
     boxes: dict[str, _Box] = {}
-    for node_id in sorted(shown, key=lambda i: (rows.label(i), i)):
-        node, found = diff.nodes[node_id], status.get(node_id)
+    for node_id in sorted(found, key=lambda i: (rows.label(i), i)):
+        node, state = diff.nodes[node_id], found[node_id]
         parent = diff.nodes.get(node.parent or "")
         name = node.name
         if parent is None or parent.kind == "model":
@@ -172,8 +162,12 @@ def _boxes(diff: Diff, rows: Rows) -> dict[str, _Box]:
         else:
             group = rows.label(parent.id)
             name = f"join {name}" if node.kind == "join" else name
-        text = _escape(name) + (f"<br/>{_escape(found.text)}" if found else "")
-        box = _Box(group.removeprefix("view "), text, found.status if found else "affected")
+        status = state.word if state.change or state.severity == BROKEN else "affected"
+        words = [_change(state.parameters, state.change)] if state.change else []
+        if state.severity == BROKEN:
+            words.append(BROKEN)
+        text = _escape(name) + (f"<br/>{_escape(', '.join(words))}" if words else "")
+        box = _Box(group.removeprefix("view "), text, status)
         boxes.setdefault(rows.label(node_id), box)
     return dict(sorted(boxes.items(), key=lambda item: (item[1].group, item[0])))
 

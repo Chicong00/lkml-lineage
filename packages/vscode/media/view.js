@@ -25,11 +25,12 @@ const OBJECT_COLORS = {
   other: ['model', 'table', 'datagroup', 'set'],
   missing: ['unresolved'],
 };
-const LINK_COLORS = ['extends', 'derives_from', 'joins', 'references', 'contains'];
+const STATUSES = ['broken', 'added', 'modified', 'deleted', 'affected', 'conditional'];
+const LINK_COLORS = ['extends', 'derives_from', 'joins', 'references', 'contains', 'belongs_to'];
 
-const [toolbar, svg, legend, message, notes] = ['toolbar', 'graph', 'legend', 'message', 'notes'].map(
-  (id) => /** @type {any} */ (document.getElementById(id))
-);
+const [toolbar, svg, legend, message, notes, tabs, query, hits] = [
+  'toolbar', 'graph', 'legend', 'message', 'notes', 'tabs', 'query', 'hits',
+].map((id) => /** @type {any} */ (document.getElementById(id)));
 /** @type {any} */
 let shown = null;
 /** @type {any[]} */
@@ -46,31 +47,42 @@ const placed = new Map();
 let anchor = '';
 const view = { x: 0, y: 0, zoom: 1 };
 
+/** @type {'lineage' | 'changes'} */
+let mode = 'lineage';
+/** @type {number | null} */
+let changed = null;
+/** @type {Record<string, string>} what happened to each object on this branch */
+let statuses = {};
+
 window.addEventListener('message', ({ data }) => {
   if (data.type === 'lineage') {
-    const isSame = shown?.lineage.focus === data.lineage.focus;
-    if (!isSame) {
-      picked = null;
-      placed.clear();
-    }
-    const kept = () => boxes.find((b) => b.id === anchor) ?? boxes.find((b) => holds(b, data.lineage.focus));
-    const { x, y } = kept() ?? {};
-    shown = data;
-    message.replaceChildren();
-    drawToolbar();
-    drawGraph();
-    drawLegend();
-    const now = kept();
-    if (isSame && x !== undefined && now) {
-      view.x += (x - now.x) * view.zoom;
-      view.y += (y - now.y) * view.zoom;
-    } else fit(0.7);
-    anchor = '';
-    move();
-    drawNotes('');
+    mode = 'lineage';
+    show(data);
   }
+  if (data.type === 'changes') {
+    const { found } = data;
+    mode = 'changes';
+    changed = found.changed ?? null;
+    statuses = found.statuses ?? {};
+    const { nodes = [], arrows = [], explores = [], total = 0, models = [], unreadable = [] } = found;
+    const lineage = { focus: null, level: 'fields', nodes, arrows, explores, total };
+    show({ lineage, models, opened: [], unreadable, found });
+    if (found.message) message.replaceChildren(found.message);
+    else if (!nodes.length) message.replaceChildren(`No links or values changed compared with ${found.base}.`);
+  }
+  if (data.type === 'statuses') {
+    ({ changed, statuses } = data);
+    drawTabs();
+    if (shown && mode === 'lineage') {
+      drawGraph();
+      drawLegend();
+    }
+  }
+  if (data.type === 'found') drawHits(data);
   if (data.type === 'message') {
     shown = null;
+    mode = data.mode ?? 'lineage';
+    drawTabs();
     toolbar.hidden = true;
     legend.hidden = true;
     boxes = [];
@@ -90,6 +102,43 @@ window.addEventListener('message', ({ data }) => {
   }
 });
 
+/** Draws a graph, and keeps it in place when it is an update of the one that is shown. */
+function show(data) {
+  const name = (/** @type {any} */ d) => d && `${d.lineage.focus} ${d.found?.base} ${d.found?.model}`;
+  const isSame = name(shown) === name(data);
+  if (!isSame) {
+    picked = null;
+    placed.clear();
+  }
+  const kept = () => boxes.find((b) => b.id === anchor) ?? boxes.find((b) => holds(b, data.lineage.focus));
+  const wasEmpty = !boxes.length;
+  const { x, y } = kept() ?? {};
+  shown = data;
+  message.replaceChildren();
+  drawTabs();
+  drawToolbar();
+  drawGraph();
+  drawLegend();
+  const now = kept();
+  if (!isSame || wasEmpty) fit(0.7);
+  else if (x !== undefined && now) {
+    view.x += (x - now.x) * view.zoom;
+    view.y += (y - now.y) * view.zoom;
+  }
+  anchor = '';
+  move();
+  drawNotes('');
+}
+
+function drawTabs() {
+  const tab = (/** @type {string} */ id, /** @type {string} */ label) => {
+    const made = button(label, () => vscode.postMessage({ type: 'mode', mode: id }));
+    made.setAttribute('aria-pressed', String(mode === id));
+    return made;
+  };
+  tabs.replaceChildren(tab('lineage', 'Lineage'), tab('changes', changed ? `Changes (${changed})` : 'Changes'));
+}
+
 const reset = button('Reset layout', () => {
   placed.clear();
   reset.hidden = true;
@@ -99,23 +148,29 @@ const reset = button('Reset layout', () => {
 });
 
 function drawToolbar() {
-  const focus = shown.lineage.nodes.find((n) => n.id === shown.lineage.focus);
+  const { lineage, found, models } = shown;
   toolbar.hidden = false;
-  toolbar.replaceChildren(element('strong', `${kindName(focus)} ${fullName(focus)}`));
-  if (shown.models.length > 1) {
-    const select = document.createElement('select');
-    for (const { id, name } of shown.models) select.add(new Option(name, id, false, id === focus.id));
-    select.onchange = () => vscode.postMessage({ type: 'model', id: select.value });
-    toolbar.append(group('Model', select));
+  const focus = lineage.nodes.find((n) => n.id === lineage.focus);
+  toolbar.replaceChildren(element('strong', found ? found.summary ?? '' : `${kindName(focus)} ${fullName(focus)}`));
+  if (found?.branches.length) {
+    const names = found.branches.map((name) => ({ id: name, name }));
+    if (!found.branches.includes(found.base)) names.unshift({ id: found.base ?? '', name: found.base ?? '' });
+    toolbar.append(group('Compared with', choice(names, found.base ?? '', (base) => ({ type: 'base', base }))));
   }
-  toolbar.append(
-    group('Uses', ...steps('up')),
-    group('Used by', ...steps('down')),
-    follow(),
-    button('Fit', () => (fit(0.1), move())),
-    reset
-  );
+  if (models.length > 1) {
+    toolbar.append(group('Model', choice(models, found ? found.model : focus.id, (id) => ({ type: 'model', id }))));
+  }
+  if (!found) toolbar.append(group('Uses', ...steps('up')), group('Used by', ...steps('down')), follow());
+  toolbar.append(button('Fit', () => (fit(0.1), move())), reset);
   reset.hidden = !placed.size;
+}
+
+/** @param {{id: string, name: string}[]} options @param {string} chosen @param {(id: string) => object} request */
+function choice(options, chosen, request) {
+  const select = document.createElement('select');
+  for (const { id, name } of options) select.add(new Option(name, id, false, id === chosen));
+  select.onchange = () => vscode.postMessage(request(select.value));
+  return select;
 }
 
 /** @param {'up' | 'down'} side */
@@ -154,10 +209,13 @@ function drawNotes(extra) {
     const names = explores.map((explore) =>
       linkButton(explore.name, () => vscode.postMessage({ type: 'focus', id: explore.id }))
     );
-    notes.append(line('Its view is in explores: ', ...names.flatMap((name, i) => (i ? [', ', name] : [name]))));
+    notes.append(line(shown.found ? 'Explores: ' : 'Its view is in explores: ', ...names.flatMap((name, i) => (i ? [', ', name] : [name]))));
   }
-  const drawn = nodes.filter((n) => n.uses || n.used_by).length;
+  const drawn = nodes.filter((n) => (shown.found ? n.change || n.severity : n.uses || n.used_by)).length;
   if (drawn < total) notes.append(line(`Showing the nearest ${drawn} of ${total} objects.`));
+  const problems = shown.found?.problems ?? [];
+  for (const problem of problems.slice(0, 3)) notes.append(warning(`New problem: ${problem}`));
+  if (problems.length > 3) notes.append(warning(`${problems.length - 3} more new problems.`));
   if (shown.unreadable.length) {
     const text = `Cannot be read, so changes in it are missing here: ${shown.unreadable.join(', ')}`;
     notes.append(warning(text));
@@ -175,7 +233,7 @@ function objectLink(id) {
 
 /** Explains what is in this graph, with the same styles as the graph. */
 function drawLegend() {
-  const { nodes, arrows } = shown.lineage;
+  const { nodes, arrows, focus: chosen } = shown.lineage;
   const isOpen = vscode.getState()?.legend ?? true;
   const toggle = button('Legend', () => {
     vscode.setState({ legend: !isOpen });
@@ -184,6 +242,7 @@ function drawLegend() {
   toggle.setAttribute('aria-expanded', String(isOpen));
   legend.hidden = false;
   legend.replaceChildren(toggle);
+  legend.hidden = !nodes.length;
   if (!isOpen) return;
 
   const mark = (style) => {
@@ -207,15 +266,27 @@ function drawLegend() {
   ];
   const focus = shape('g', { class: 'focus' });
   focus.append(shape('rect', { x: 3, y: 2, width: 22, height: 10, rx: 2, class: 'hit' }));
+  const key = shape('g');
+  key.append(text('🔑', 7, 11));
   const inherited = shape('g');
   inherited.append(text('↳', 8, 11));
   objects.push(
-    [focus, 'the lineage is of this one', true],
+    [focus, 'the lineage is of this one', chosen],
+    [key, 'primary key', nodes.some((n) => n.primary_key)],
     [inherited, 'inherited with extends', nodes.some((n) => n.origin === 'inherited')]
   );
   const table = element('div', '');
   table.className = 'columns';
   table.append(legendColumn('Objects', objects), legendColumn('Used → used by', lines));
+  if (nodes.some((n) => statuses[n.id])) {
+    const words = STATUSES.filter((word) => nodes.some((n) => statuses[n.id] === word));
+    const names = words.map((word) => {
+      const name = element('span', word);
+      name.className = `status ${word}`;
+      return name;
+    });
+    table.firstChild?.append(line('On this branch: ', ...names.flatMap((name, i) => (i ? [', ', name] : [name]))));
+  }
   legend.append(
     table,
     element('p', 'Click: open the code and show its path. Double-click: show its lineage.')
@@ -276,7 +347,7 @@ function drawGraph() {
   for (const box of boxes) {
     // @ts-ignore
     box.rows = orderRows(box.rows, links);
-    const { hidden } = box.node;
+    const { hidden } = shown.found ? { hidden: 0 } : box.node;
     if (shown.opened.includes(box.id)) box.more = 'show less ▾';
     else if (hidden) box.more = box.rows.length ? `+${hidden} more ▸` : `${hidden} ${hidden === 1 ? 'field' : 'fields'} ▸`;
   }
@@ -316,18 +387,23 @@ function drawGraph() {
       text(kindName(box.node).toUpperCase(), 14, 15, 'kind'),
       text(cut(box.node.name, SIZE.width - 22, HEAD_FONT), 14, 30, 'name')
     );
+    if (statuses[box.id]) head.append(text(statuses[box.id], SIZE.width - 8, 15, `type status ${statuses[box.id]}`));
     card.append(head);
     box.rows.forEach((id, i) => {
       const node = byId.get(id);
       const y = SIZE.head + i * SIZE.row;
       const row = part(node, y, SIZE.row, focus);
-      if (level === 'fields' && id !== focus && !node.uses && !node.used_by) row.classList.add('unrelated');
-      const name = cut((node.origin === 'inherited' ? '↳ ' : '') + node.name, SIZE.width - 22, ROW_FONT);
+      if (focus && level === 'fields' && id !== focus && !node.uses && !node.used_by) row.classList.add('unrelated');
+      const signs = (node.origin === 'inherited' ? '↳ ' : '') + (node.primary_key ? '🔑 ' : '');
+      const name = cut(signs + node.name, SIZE.width - 22, ROW_FONT);
       row.append(text(name, 14, y + 15));
       // The name comes first: the type is only cut or left out here, and is always in the tooltip
       const space = SIZE.width - 22 - 10 - widthOf(name, ROW_FONT);
-      const type = cut(typeName(node), space, TYPE_FONT);
-      if (type.length > 5 || !type.endsWith('…')) row.append(text(type, SIZE.width - 8, y + 15, 'type'));
+      const status = statuses[id];
+      const type = cut(status ?? typeName(node), space, TYPE_FONT);
+      if (type.length > 5 || !type.endsWith('…')) {
+        row.append(text(type, SIZE.width - 8, y + 15, status ? `type status ${status}` : 'type'));
+      }
       card.append(row);
     });
     if (box.more) {
@@ -369,7 +445,7 @@ function highlight() {
     lit = { ids: new Set([picked.arrow.source, picked.arrow.target]), arrows: new Set([picked.arrow]) };
   } else if (picked) {
     const rows = boxes.find((box) => box.id === picked.id)?.rows ?? [];
-    const last = (id) => shown.lineage.level === 'fields' && (!isRow(byId.get(id)) || byId.get(id).kind === 'join');
+    const last = (id) => !shown.found && shown.lineage.level === 'fields' && (!isRow(byId.get(id)) || byId.get(id).kind === 'join');
     // @ts-ignore
     lit = path([picked.id, ...rows], shown.lineage.arrows, last);
   }
@@ -395,9 +471,12 @@ function part(node, y, height, focus) {
   group.dataset.id = node.id;
   const facts = [`${kindName(node)}${node.type ? ` (${node.type})` : ''}: ${fullName(node)}`];
   if (node.origin === 'inherited') facts.push('Inherited with extends');
-  const chosen = fullName(byId.get(focus));
-  if (node.id !== focus && node.uses) facts.push(`${chosen} uses it`);
-  if (node.id !== focus && node.used_by) facts.push(`It uses ${chosen}`);
+  if (node.primary_key) facts.push('Primary key');
+  if (node.id !== focus && node.uses) facts.push(`${fullName(byId.get(focus))} uses it`);
+  if (node.id !== focus && node.used_by) facts.push(`It uses ${fullName(byId.get(focus))}`);
+  if (node.change) facts.push(`${node.change}${node.parameters.length ? `: ${node.parameters.join(', ')}` : ''}`);
+  if (node.was) facts.push(`It was at ${node.was}`);
+  if (node.severity) facts.push(node.severity);
   group.append(
     shape('rect', { x: 1, y: y + 1, width: SIZE.width - 2, height: height - 2, rx: 4, class: 'hit' }),
     shape('rect', { x: 1, y: y + 3, width: 4, height: height - 6, rx: 1, class: 'mark' }),
@@ -439,7 +518,10 @@ function fit(least) {
   const right = Math.max(...boxes.map((b) => b.x + SIZE.width));
   const bottom = Math.max(...boxes.map((b) => b.y + b.height));
   const whole = Math.min(1, (width - 40) / (right - left), (height - 24) / (bottom - top));
-  if (whole < least) return center(shown.lineage.focus, least);
+  if (whole < least) {
+    const { focus, nodes } = shown.lineage;
+    return center(focus ?? (nodes.find((n) => n.change) ?? nodes[0]).id, least);
+  }
   view.zoom = whole;
   view.x = (width - (left + right) * whole) / 2;
   view.y = (height - (top + bottom) * whole) / 2;
@@ -459,6 +541,19 @@ function move() {
     'transform', `translate(${view.x},${view.y}) scale(${view.zoom})`
   );
 }
+
+// What is in the middle stays in the middle when the panel gets another size
+let size = { width: 0, height: 0 };
+new ResizeObserver(() => {
+  const { width, height } = svg.getBoundingClientRect();
+  if (!width || !height) return; // hidden
+  if (size.width) {
+    view.x += (width - size.width) / 2;
+    view.y += (height - size.height) / 2;
+    move();
+  }
+  size = { width, height };
+}).observe(svg);
 
 /** @type {{x: number, y: number, moved: boolean, box: any} | null} what is dragged: a box, or everything */
 let drag = null;
@@ -506,7 +601,8 @@ svg.addEventListener('click', (event) => {
 });
 svg.addEventListener('dblclick', (event) => {
   const id = event.target.closest('.part')?.dataset.id;
-  if (id && id !== shown.lineage.focus) vscode.postMessage({ type: 'focus', id });
+  const isDeleted = byId.get(id)?.change === 'deleted';
+  if (id && !isDeleted && id !== shown.lineage.focus) vscode.postMessage({ type: 'focus', id });
 });
 svg.addEventListener('wheel', (event) => {
   event.preventDefault();
@@ -518,6 +614,67 @@ svg.addEventListener('wheel', (event) => {
   view.zoom = zoom;
   move();
 }, { passive: false });
+
+// --- Search ---
+
+/** @type {any[]} */
+let matches = [];
+let current = 0;
+
+query.addEventListener('input', () => {
+  if (query.value.trim()) vscode.postMessage({ type: 'search', text: query.value });
+  else closeSearch();
+});
+query.addEventListener('keydown', (/** @type {KeyboardEvent} */ event) => {
+  if (event.key === 'Escape') closeSearch();
+  if (event.key === 'Enter' && matches.length) choose(current);
+  const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+  if (!step || !matches.length) return;
+  event.preventDefault();
+  current = (current + step + matches.length) % matches.length;
+  markHit();
+});
+query.addEventListener('blur', () => (hits.hidden = true));
+query.addEventListener('focus', () => (hits.hidden = !query.value.trim()));
+
+function drawHits({ text: asked, found = [], total = 0, problem }) {
+  if (asked !== query.value) return; // an answer to what was typed before
+  matches = found;
+  current = 0;
+  const hasModels = new Set(found.map((hit) => hit.model)).size > 1;
+  const rows = found.map((hit, i) => {
+    const row = element('div', hit.label);
+    row.className = 'hit-row';
+    const facts = [kindName(hit), hit.origin === 'inherited' && 'inherited', hasModels && hit.model];
+    row.append(element('small', facts.filter(Boolean).join(' · ')));
+    row.onmousedown = (event) => {
+      event.preventDefault(); // the list would close before the click
+      choose(i);
+    };
+    return row;
+  });
+  if (total > found.length) rows.push(element('small', `${total - found.length} more: type more letters`));
+  if (!found.length) rows.push(element('small', problem ?? 'Nothing found'));
+  hits.replaceChildren(...rows);
+  hits.hidden = false;
+  markHit();
+}
+
+function markHit() {
+  hits.querySelectorAll('.hit-row').forEach((row, i) => row.classList.toggle('current', i === current));
+}
+
+function choose(i) {
+  vscode.postMessage({ type: 'focus', id: matches[i].id });
+  closeSearch();
+  query.blur();
+}
+
+function closeSearch() {
+  query.value = '';
+  matches = [];
+  hits.hidden = true;
+}
 
 // --- Small helpers. Names from the project are only ever added as text, never as HTML ---
 
@@ -629,4 +786,5 @@ function text(content, x, y, name = '') {
   return made;
 }
 
+drawTabs();
 vscode.postMessage({ type: 'ready' });

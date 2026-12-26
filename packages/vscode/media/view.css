@@ -2,12 +2,12 @@
 :root {
   --view: #4ba0f8; --pdt: #c78be0; --explore: #e0b95a; --dimension: #8fd0e8; --measure: #f0924a;
   --input: #8cc265; --other: #9aa1ab;
-  --extends: #d08bca; --derives-from: #4ec9b0; --joins: #6aaeea; --references: #9aa1ab; --contains: #e0b95a;
+  --extends: #d08bca; --derives-from: #4ec9b0; --joins: #6aaeea; --references: #9aa1ab; --contains: #e0b95a; --belongs-to: #8fd0e8;
 }
 body.vscode-light, body.vscode-high-contrast-light {
   --view: #1666b8; --pdt: #8b3fa8; --explore: #8a6200; --dimension: #2b7489; --measure: #b04a0a;
   --input: #3b7a1c; --other: #5f6670;
-  --extends: #a03a96; --derives-from: #14786a; --joins: #2563b0; --references: #6b727c; --contains: #8a6200;
+  --extends: #a03a96; --derives-from: #14786a; --joins: #2563b0; --references: #6b727c; --contains: #8a6200; --belongs-to: #2b7489;
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; padding: 0; }
@@ -17,6 +17,22 @@ body {
   font: var(--vscode-font-size) var(--vscode-font-family);
 }
 [hidden] { display: none !important; }
+header { display: flex; align-items: center; gap: 16px; padding: 4px 10px 0; }
+#tabs { display: flex; gap: 4px; }
+#search { position: relative; margin-left: auto; width: min(320px, 50%); }
+#query {
+  width: 100%; padding: 2px 6px; font: inherit; border-radius: 3px; color: var(--vscode-input-foreground);
+  background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--vscode-panel-border));
+}
+#query::placeholder { color: var(--vscode-input-placeholderForeground); }
+#hits {
+  position: absolute; z-index: 1; right: 0; top: 100%; min-width: 100%; max-height: 60vh; overflow: auto; padding: 4px;
+  background: var(--vscode-editorWidget-background); border: 1px solid var(--vscode-panel-border); border-radius: 4px;
+}
+.hit-row { display: flex; justify-content: space-between; gap: 20px; padding: 2px 6px; white-space: nowrap; cursor: pointer; }
+.hit-row:hover { background: var(--vscode-list-hoverBackground); }
+.hit-row.current { color: var(--vscode-list-activeSelectionForeground); background: var(--vscode-list-activeSelectionBackground); }
+#hits small { opacity: .8; }
 #toolbar {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 4px 10px;
   border-bottom: 1px solid var(--vscode-panel-border);
@@ -55,6 +71,14 @@ text { fill: var(--vscode-foreground); font-family: var(--vscode-font-family); f
 .kind { font-size: 9.5px; font-weight: 700; letter-spacing: .5px; fill: var(--vscode-descriptionForeground); }
 .name { font-weight: 600; }
 .type { font-size: 10px; fill: var(--vscode-descriptionForeground); text-anchor: end; }
+/* The colors that VS Code uses for the same words in Git */
+.status { font-weight: 600; }
+.status.added { --status: var(--vscode-gitDecoration-addedResourceForeground); }
+.status.modified { --status: var(--vscode-gitDecoration-modifiedResourceForeground); }
+.status.deleted { --status: var(--vscode-gitDecoration-deletedResourceForeground); }
+.status.broken { --status: var(--vscode-errorForeground); }
+.status.affected, .status.conditional { --status: var(--vscode-editorWarning-foreground); }
+.status { fill: var(--status); color: var(--status); }
 .frame { fill: var(--vscode-editorWidget-background); stroke: var(--vscode-editorWidget-border, var(--vscode-contrastBorder, #8888)); }
 .hit { fill: transparent; }
 .can-open, .more, .arrow-hit { cursor: pointer; }
@@ -77,6 +101,7 @@ text { fill: var(--vscode-foreground); font-family: var(--vscode-font-family); f
 .arrow.derives_from { stroke: var(--derives-from); }
 .arrow.joins { stroke: var(--joins); }
 .arrow.contains { stroke: var(--contains); }
+.arrow.belongs_to { stroke: var(--belongs-to); }
 .arrow.conditional { stroke-dasharray: 5 4; }
 .arrow.only-displays { stroke-dasharray: 1.5 4; }
 .arrow.missing { stroke: var(--vscode-errorForeground); }
@@ -89,4 +114,5 @@ text { fill: var(--vscode-foreground); font-family: var(--vscode-font-family); f
 .tip.derives_from { fill: var(--derives-from); }
 .tip.joins { fill: var(--joins); }
 .tip.contains { fill: var(--contains); }
+.tip.belongs_to { fill: var(--belongs-to); }
 .tip.missing { fill: var(--vscode-errorForeground); }

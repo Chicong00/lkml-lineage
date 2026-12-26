@@ -1,6 +1,6 @@
 # Diff
 
-*Built, except dashboards and what is marked as for the editor. The [demo](../demo/index.html) shows an earlier version of these rules.*
+*Built, except dashboards and what is marked as for the editor. The [panel](lineage.md#changes) shows the same diff. The [demo](../demo/index.html) shows an earlier version of these rules.*
 
 What counts as a change, how it travels along the links, and what the pull request text contains.
 

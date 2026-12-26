@@ -8,6 +8,7 @@ const os = require('os');
 const path = require('path');
 
 const PROTOCOL = 1;
+const UNKNOWN_METHOD = -32601;
 
 /** A problem that is shown to the user as it is. */
 class EngineError extends Error {
@@ -99,7 +100,7 @@ class Engine {
         this.process = null;
         const error =
           code === 2 && errors.includes('usage:')
-            ? new EngineError('This version of lkml-graph is too old for the extension.', 'update')
+            ? tooOld()
             : new EngineError(stopped(program, code, errors), 'restart');
         if (this.isReady) {
           this.started = Promise.reject(error);
@@ -140,10 +141,15 @@ class Engine {
       this.input = this.input.subarray(start + size);
       const question = this.waiting.get(message.id);
       this.waiting.delete(message.id);
-      if (message.error) question?.reject(new EngineError(message.error.message));
+      if (message.error?.code === UNKNOWN_METHOD) question?.reject(tooOld());
+      else if (message.error) question?.reject(new EngineError(message.error.message));
       else question?.resolve(message.result);
     }
   }
+}
+
+function tooOld() {
+  return new EngineError('This version of lkml-graph is too old for the extension.', 'update');
 }
 
 /** @param {string} program @param {number | null} code @param {string} errors */

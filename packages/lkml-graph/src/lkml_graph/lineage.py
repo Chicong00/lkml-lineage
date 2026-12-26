@@ -77,6 +77,26 @@ def nodes_at(graph: Graph, file: str, line: int) -> list[Node]:
     return sorted(result, key=lambda node: node.id)
 
 
+def search(graph: Graph, text: str) -> list[tuple[Node, str]]:
+    """Objects whose name, view and kind contain every word, the best match of the name first."""
+    words = text.lower().replace(".", " ").split()
+    names = {node.id: node.name for node in graph.nodes}
+    found = []
+    for node in graph.nodes:
+        if not words or node.kind == "unresolved":
+            continue
+        is_row = node.kind not in BOXES and node.parent
+        label = f"{names[node.parent or '']}.{node.name}" if is_row else node.name
+        where = f"{label} {node.kind}".lower()
+        if not all(word in where for word in words):
+            continue
+        name, last = node.name.lower(), words[-1]
+        rank = 0 if name == last else 1 if name.startswith(last) else 2 if last in name else 3
+        key = (rank, node.origin == "inherited", bool(is_row), label, node.id)
+        found.append((key, node, label))
+    return [(node, label) for _, node, label in sorted(found, key=lambda match: match[0])]
+
+
 def lineage(  # noqa: PLR0913
     graph: Graph,
     node_id: str,

@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import io
 import sys
-import tempfile
 from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
@@ -20,15 +19,13 @@ from lkml_graph.graph import Graph, build_graph, to_json
 from lkml_graph.markdown import Links, to_markdown
 from lkml_graph.model import ProjectError, Severity
 from lkml_graph.project import (
-    MissingDependenciesError,
-    Project,
-    Version,
     find_project,
     install_dependencies,
     load_project,
 )
 from lkml_graph.report import to_text
 from lkml_graph.serve import serve
+from lkml_graph.versions import load_base, load_commit, load_disk, unreadable
 
 EXIT_OK = 0
 EXIT_DIFF = 1
@@ -171,38 +168,23 @@ def _run_diff(root: Path, args: argparse.Namespace) -> int:
     head = repository.commit(args.head or "HEAD")
     start = repository.merge_base(base, head)
     cache = None if args.no_cache else ParseCache(root)
-    with tempfile.TemporaryDirectory(prefix="lkml-graph-") as temporary:
-        folder = Path(temporary).resolve()
-        old, new = folder / "base", root
-        old.mkdir()
-        repository.extract(start, old)
-        version = Version(only=repository.files_on_disk())
-        if args.head:
-            new = folder / "head"
-            new.mkdir()
-            repository.extract(head, new)
-            version = Version(checkout=root)
-        try:
-            before = load_project(old, cache, Version(checkout=root))
-        except MissingDependenciesError as error:
-            names = ", ".join(d.name for d in error.dependencies)
-            raise ProjectError(
-                f"Commit {start[:10]} imports projects or versions that are not on this computer: "
-                f"{names}. Check out that commit, run 'lkml-graph deps', and go back"
-            ) from error
-        after = load_project(new, cache, Version(version.checkout, version.only, before.files))
-        if _unreadable(before):
-            before = load_project(old, cache, Version(root, None, after.files))
+    before = load_base(repository, start, cache)
+    if args.head:
+        after = load_commit(repository, head, cache, before.files)
+    else:
+        after = load_disk(repository, cache, before.files)
+    if unreadable(before):
+        before = load_base(repository, start, cache, after.files)
     if cache and (reason := cache.save()):
         _log(f"warning: the cache was not saved ({reason}). The next run will not be faster")
     if not before.files and not after.files:
         raise ProjectError(f"No LookML files found in {root}")
-    unreadable = sorted(_unreadable(before) | _unreadable(after))
+    incomplete = sorted(unreadable(before) | unreadable(after))
     diff = compare(build_graph(before), build_graph(after), args.depth)
 
     shown = f"{args.head} ({head[:10]})" if args.head else "the files on disk"
     notes = [f"Compared {shown} with {start[:10]}, where it left {args.base}."]
-    for file in unreadable:
+    for file in incomplete:
         note = f"INCOMPLETE: {file} cannot be read, so changes in it are missing here."
         notes.append(note)
         _log(f"warning: {note}")
@@ -211,23 +193,19 @@ def _run_diff(root: Path, args: argparse.Namespace) -> int:
             "tool_version": __version__,
             "base": {"ref": args.base, "commit": start},
             "head": {"ref": args.head, "commit": head if args.head else None},
-            "complete": not unreadable,
-            "unreadable": unreadable,
+            "complete": not incomplete,
+            "unreadable": incomplete,
         }
         _write(args.out or "-", diff_to_json(diff, about))
     elif args.format == "markdown":
         links = Links(repository.web_address(), start, head)
         branch = repository.branch() if args.head == "HEAD" else args.head
-        _write(args.out or "-", to_markdown(diff, (args.base, branch), links, unreadable))
+        _write(args.out or "-", to_markdown(diff, (args.base, branch), links, incomplete))
     elif args.out:
         _write(args.out, to_text(diff, notes))
     else:
         print(to_text(diff, notes), end="")
     return EXIT_DIFF if _fails(diff, args.fail_on) else EXIT_OK
-
-
-def _unreadable(project: Project) -> set[str]:
-    return {d.file for d in project.diagnostics if d.code == "LKML-E001"}
 
 
 def _fails(diff: Diff, level: str) -> bool:

@@ -55,7 +55,8 @@ The engine is in `packages/lkml-graph/src/lkml_graph/`, in the order a scan uses
 | `fields.py`, `references.py`, `liquid.py` | Which fields exist, and which names the code mentions |
 | `graph.py` | Nodes, links and problems |
 | `definition.py`, `git.py`, `diff.py` | Compare two versions |
-| `lineage.py`, `serve.py` | The lineage of one object, and the questions of an editor |
+| `lineage.py`, `changes.py`, `serve.py` | The lineage of one object, the changes as a graph, and the questions of an editor |
+| `versions.py` | Loads the two sides of a comparison |
 | `report.py`, `markdown.py`, `cli.py` | Output and the command line |
 | `looker_rules.py` | Every fixed list of Looker keywords, with the page that defines it |
 

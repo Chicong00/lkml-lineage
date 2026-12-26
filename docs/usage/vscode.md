@@ -29,6 +29,7 @@ The first path is the folder of the extension, the second your LookML project. Y
 | Arrow | From what is used to what uses it |
 | Dashed arrow | Conditional: through Liquid |
 | Dotted arrow | Cannot change a value, such as `drill_fields` |
+| 🔑 | Primary key |
 | `Σ` | Measure, with its type |
 | Gray name | A field that is only shown because you opened its view |
 | `↳` | Inherited with `extends` |
@@ -39,7 +40,7 @@ The first path is the folder of the extension, the second your LookML project. Y
 | Open the code of an object, and highlight its path | Click it. Click the background to end the highlight |
 | See what a link is | Click the arrow: both ends and the kinds of link are named below the graph |
 | See the other fields of a view | Click **+12 more** |
-| See the lineage of another object | Double-click it, or put the cursor on it |
+| See the lineage of another object | Double-click it, put the cursor on it, or find it with the search box |
 | See more or less | Choose how many links to follow, next to **Uses** and **Used by** |
 | Keep the graph while you move | Turn off **Follow cursor** |
 | See another model | Choose it in **Model**, shown when several models include the file |
@@ -47,3 +48,18 @@ The first path is the folder of the extension, the second your LookML project. Y
 | Move a box | Drag it. **Reset layout** puts all boxes back |
 
 The lineage is updated when you save.
+
+## See what your changes affect
+
+Click **Changes**. It compares your files with the branch in **Compared with**, and is updated when you save. You do not have to commit first.
+
+| Word | Meaning |
+|---|---|
+| `added`, `modified`, `deleted` | You changed it. The tooltip names the changed parameters |
+| `broken` | It uses something that does not exist, or something that is broken |
+| `affected` | It uses something you changed |
+| `conditional` | The same, but only through Liquid or a join that not every query uses |
+
+Click an object to see how the change gets there. The same words are shown in the lineage. A change of only a label or a description is not listed, because nothing depends on it.
+
+To put the changes in a pull request, use [`lkml-graph diff`](commands.md).

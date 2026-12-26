@@ -7,7 +7,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
 from lkml_graph import looker_rules as rules
-from lkml_graph.diff import RELATED, Diff
+from lkml_graph.diff import BROKEN, RELATED, Diff
 from lkml_graph.graph import Node
 from lkml_graph.resolve import Origin
 
@@ -82,6 +82,34 @@ class Labels:
         if node.kind in ("set", "join") and parent:
             return f"{node.kind} {parent.name}.{node.name}"
         return f"{'view' if node.kind == 'pdt' else node.kind} {node.name}"
+
+
+@dataclass(frozen=True)
+class State:
+    """What happened to one object. It can be changed and also broken or affected."""
+
+    change: str | None = None  # added, modified, deleted
+    parameters: tuple[str, ...] = ()
+    severity: str | None = None  # broken, affected, conditional
+
+    @property
+    def word(self) -> str:
+        """The strongest: a broken object is broken, whatever else happened to it."""
+        return BROKEN if self.severity == BROKEN else self.change or self.severity or "affected"
+
+
+def states(diff: Diff) -> dict[str, State]:
+    """Every object that a graph of the changes has to show."""
+    changes = {change.node.id: change for change in diff.changes}
+    severities = {i.node.id: i.severity for i in diff.impacts if i.severity != RELATED}
+    shown = {end for arrow in diff.arrows for end in (arrow.source, arrow.target)}
+    shown |= severities.keys() | {key for key, c in changes.items() if c.part_of is None}
+    found = {}
+    for key in sorted(shown):
+        change = changes.get(key)
+        status, parameters = (change.status, change.parameters) if change else (None, ())
+        found[key] = State(status, parameters, severities.get(key))
+    return found
 
 
 def to_text(diff: Diff, notes: Iterable[str] = ()) -> str:

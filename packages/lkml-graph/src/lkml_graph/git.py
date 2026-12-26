@@ -86,6 +86,20 @@ class Repository:
         names = (changed + new).decode(errors="surrogateescape").split("\0")
         return sorted(name for name in names if name.endswith(_ENDINGS))
 
+    def branches(self) -> list[str]:
+        """Local branches, then the ones of a remote, such as ``origin/main``."""
+        form = "--format=%(refname:short)%09%(symref)"
+        found = self._run("for-each-ref", form, "refs/heads", "refs/remotes") or b""
+        lines = (line.partition("\t") for line in found.decode().splitlines())
+        return [name for name, _, other_name_of in lines if not other_name_of]
+
+    def default_branch(self) -> str | None:
+        """What git knows as the main branch of ``origin``, else a branch ``main`` or ``master``."""
+        found = self._run("symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+        branches = self.branches()
+        names = [found.decode().strip()] if found else []
+        return next((name for name in [*names, "main", "master"] if name in branches), None)
+
     def branch(self) -> str:
         return (self._run("rev-parse", "--abbrev-ref", "HEAD") or b"HEAD").decode().strip()
 
