@@ -1,3 +1,14 @@
+/* One color for each kind of object and link: OBJECT_COLORS and LINK_COLORS in view.js */
+:root {
+  --view: #4ba0f8; --pdt: #c78be0; --explore: #e0b95a; --dimension: #8fd0e8; --measure: #f0924a;
+  --input: #8cc265; --other: #9aa1ab;
+  --extends: #d08bca; --derives-from: #4ec9b0; --joins: #6aaeea; --references: #9aa1ab; --contains: #e0b95a;
+}
+body.vscode-light, body.vscode-high-contrast-light {
+  --view: #1666b8; --pdt: #8b3fa8; --explore: #8a6200; --dimension: #2b7489; --measure: #b04a0a;
+  --input: #3b7a1c; --other: #5f6670;
+  --extends: #a03a96; --derives-from: #14786a; --joins: #2563b0; --references: #6b727c; --contains: #8a6200;
+}
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; padding: 0; }
 body {
@@ -12,9 +23,6 @@ body {
 }
 #toolbar strong { margin-right: auto; }
 .group { display: inline-flex; align-items: center; gap: 4px; }
-.group.uses::before, .group.used-by::before { content: ""; width: 4px; height: 14px; border-radius: 1px; }
-.group.uses::before { background: var(--vscode-charts-blue); }
-.group.used-by::before { background: var(--vscode-charts-orange); }
 button {
   font: inherit; cursor: pointer; padding: 1px 7px; border: 1px solid transparent; border-radius: 3px;
   color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground);
@@ -29,10 +37,11 @@ main { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 #graph { width: 100%; height: 100%; display: block; cursor: grab; user-select: none; }
 #graph:active { cursor: grabbing; }
 #legend {
-  position: absolute; right: 8px; bottom: 8px; padding: 5px 8px; font-size: .9em;
+  position: absolute; right: 8px; bottom: 8px; max-height: calc(100% - 16px); overflow: auto; padding: 5px 8px; font-size: .9em;
   background: var(--vscode-editorWidget-background); border: 1px solid var(--vscode-panel-border); border-radius: 4px;
 }
-#legend div { display: flex; align-items: center; gap: 6px; margin-top: 3px; }
+#legend .columns { display: flex; gap: 20px; margin-top: 4px; }
+#legend .row { display: flex; align-items: center; gap: 6px; margin-top: 3px; }
 #legend p { margin: 6px 0 0; color: var(--vscode-descriptionForeground); }
 #message { position: absolute; inset: 0; margin: 0; padding: 20px; text-align: center; color: var(--vscode-descriptionForeground); }
 #message:empty { display: none; }
@@ -48,19 +57,36 @@ text { fill: var(--vscode-foreground); font-family: var(--vscode-font-family); f
 .type { font-size: 10px; fill: var(--vscode-descriptionForeground); text-anchor: end; }
 .frame { fill: var(--vscode-editorWidget-background); stroke: var(--vscode-editorWidget-border, var(--vscode-contrastBorder, #8888)); }
 .hit { fill: transparent; }
-.can-open { cursor: pointer; }
-.can-open:hover > .hit { fill: var(--vscode-list-hoverBackground); }
-.uses > .mark { fill: var(--vscode-charts-blue); }
-.used-by > .mark { fill: var(--vscode-charts-orange); }
-.mark { fill: none; }
-.focus > .hit { fill: var(--vscode-list-inactiveSelectionBackground); }
-.focus > .mark { fill: var(--vscode-foreground); }
-.picked > .hit { stroke: var(--vscode-focusBorder); stroke-width: 1.5; }
+.can-open, .more, .arrow-hit { cursor: pointer; }
+.can-open:hover > .hit, .more:hover > .hit { fill: var(--vscode-list-hoverBackground); }
+.view > .mark, .view > .kind { fill: var(--view); }
+.pdt > .mark, .pdt > .kind { fill: var(--pdt); }
+.explore > .mark, .explore > .kind { fill: var(--explore); }
+.dimension > .mark { fill: var(--dimension); }
+.measure > .mark { fill: var(--measure); }
+.input > .mark { fill: var(--input); }
+.other > .mark, .other > .kind { fill: var(--other); }
+.missing > .mark { fill: var(--vscode-errorForeground); }
+.focus > .hit { fill: var(--vscode-list-inactiveSelectionBackground); stroke: var(--vscode-foreground); }
+.picked > .hit { stroke: var(--vscode-focusBorder); stroke-width: 2; }
+.unrelated text { fill: var(--vscode-descriptionForeground); }
+.more text { font-size: 11px; fill: var(--vscode-textLink-foreground); }
 .missing text { fill: var(--vscode-errorForeground); }
-.arrow { fill: none; stroke: var(--vscode-descriptionForeground); stroke-width: 1.3; }
+.arrow { fill: none; stroke: var(--references); stroke-width: 1.4; }
+.arrow.extends { stroke: var(--extends); }
+.arrow.derives_from { stroke: var(--derives-from); }
+.arrow.joins { stroke: var(--joins); }
+.arrow.contains { stroke: var(--contains); }
 .arrow.conditional { stroke-dasharray: 5 4; }
 .arrow.only-displays { stroke-dasharray: 1.5 4; }
 .arrow.missing { stroke: var(--vscode-errorForeground); }
-.arrow.picked { stroke: var(--vscode-focusBorder); stroke-width: 2.4; }
+.arrow.lit { stroke-width: 2.4; }
+.has-pick .arrow:not(.lit) { opacity: .2; }
+.has-pick .part:not(.lit), .has-pick .card:not(.lit) > .frame { opacity: .35; }
 .arrow-hit { fill: none; stroke: transparent; stroke-width: 10; }
-.tip { fill: var(--vscode-descriptionForeground); }
+.tip { fill: var(--references); }
+.tip.extends { fill: var(--extends); }
+.tip.derives_from { fill: var(--derives-from); }
+.tip.joins { fill: var(--joins); }
+.tip.contains { fill: var(--contains); }
+.tip.missing { fill: var(--vscode-errorForeground); }

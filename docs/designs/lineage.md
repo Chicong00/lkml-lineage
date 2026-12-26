@@ -29,12 +29,18 @@ The innermost object whose code contains the line of the cursor.
 - `includes` is left out, because a model includes every one of its views. So are links that are only in a SQL comment.
 - For a field, the explores that use its view are listed below the graph.
 - At most 200 objects, the nearest first. The panel says how many there are.
+- A view shows how many of its fields are not shown, and can be opened to show them all. Links between its fields and the other shown fields are then drawn too. The timeframes of a `dimension_group` are not counted or added: the group stands for them.
 
 ## 3. The panel
-- It follows the cursor. A click on a box opens its code and keeps the graph; a double click shows the lineage of that object.
+- It follows the cursor. A click on an object opens its code and keeps the graph; a double click shows the lineage of that object.
+- A click also shows the path of the object: everything it uses and everything that uses it, among what is shown, by the rules of §2. The rest is dimmed. A click on the name of a box does this for all its rows.
+- A click on an arrow names both ends and the kinds of link between them.
+- Boxes can be dragged. They stay there until another object is chosen or **Reset layout** is clicked.
 - It is updated when a file is saved, created or deleted, also by Git. While a file has unsaved changes its lines can differ from the saved file, so the panel keeps the graph and asks to save.
 - A file that cannot be read, for example because a `}` is missing, keeps its last readable version, so that its fields do not look deleted. The panel names the file.
-- A legend explains the marks and arrows that are in the current graph. The user can close it.
+- A color stands for a kind of object or link, never for a direction or a change. When several links are joined into one arrow, it has the color of the first of `extends`, `derives_from`, `joins`, `references`, `contains`. An arrow to something that is not found is always red.
+- The name of a field is shown before its type: when there is no room for both, the type is cut or left out. The tooltip has both.
+- A legend explains the colors and arrows that are in the current graph. The user can close it.
 
 ## 4. Protocol
 The extension starts `lkml-graph serve --stdio` once for each window. They exchange JSON-RPC 2.0 messages with the `Content-Length` headers of the [Language Server Protocol](https://microsoft.github.io/language-server-protocol/). Messages for people go to stderr.
@@ -43,11 +49,12 @@ The extension starts `lkml-graph serve --stdio` once for each window. They excha
 |---|---|---|
 | `initialize` | `protocol: 1` | `protocol`, `engine_version`. Another protocol number is an error |
 | `graph/at` | `file` (full path), `line` (from 1) | `ids` (one for each model), `message`, `unreadable` (files), `version` |
-| `graph/lineage` | `id`, `up`, `down` (`null`: no limit) | `focus`, `level`, `nodes`, `arrows`, `explores`, `total`, `version` |
+| `graph/lineage` | `id`, `up`, `down` (`null`: no limit), `open` (ids of views to show all fields of, may be left out) | `focus`, `level`, `nodes`, `arrows`, `explores`, `total`, `version` |
 | `workspace/filesChanged` | | None, it is a notification. The project is read again with the next question |
 | `shutdown` | | `null`, and the program ends. It also ends when its input is closed |
 
 - `graph/at` finds the project of the file, like the [commands](commands.md) do. A file of an imported project stays in the project that imports it.
+- `hidden` of a node is the number of fields of a view that are not shown.
 - `version` changes when the project was read again.
 - Errors: `-32601` unknown method, `-32602` wrong parameters, `-32603` internal, `1001` the project cannot be loaded. The text is shown to the user. Problems in the LookML are never errors.
 

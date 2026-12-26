@@ -23,21 +23,27 @@ The first path is the folder of the extension, the second your LookML project. Y
 
 | You see | Meaning |
 |---|---|
-| Blue mark, left | What the object uses |
-| Orange mark, right | What uses the object |
-| Solid arrow | From what is used to what uses it |
+| Outlined object | The lineage is of this one |
+| Left of it, right of it | What it uses, what uses it |
+| Color | The kind of object or link: see the legend in the panel |
+| Arrow | From what is used to what uses it |
 | Dashed arrow | Conditional: through Liquid |
 | Dotted arrow | Cannot change a value, such as `drill_fields` |
+| `Σ` | Measure, with its type |
+| Gray name | A field that is only shown because you opened its view |
 | `↳` | Inherited with `extends` |
 | Red | Not found |
 
 | To | Do |
 |---|---|
-| Open the code of an object | Click it |
+| Open the code of an object, and highlight its path | Click it. Click the background to end the highlight |
+| See what a link is | Click the arrow: both ends and the kinds of link are named below the graph |
+| See the other fields of a view | Click **+12 more** |
 | See the lineage of another object | Double-click it, or put the cursor on it |
 | See more or less | Choose how many links to follow, next to **Uses** and **Used by** |
 | Keep the graph while you move | Turn off **Follow cursor** |
 | See another model | Choose it in **Model**, shown when several models include the file |
-| Move and zoom | Drag, scroll, or click **Fit** |
+| Move and zoom | Drag the background, scroll, or click **Fit** |
+| Move a box | Drag it. **Reset layout** puts all boxes back |
 
 The lineage is updated when you save.

@@ -3,10 +3,11 @@
 
 // Where each box goes: what is used is on the left of what uses it
 
-const SIZE = { width: 220, head: 38, row: 22, foot: 6, gapX: 80, gapY: 20 };
+const SIZE = { width: 280, head: 38, row: 22, foot: 6, gapX: 80, gapY: 20 };
 
 /**
- * @typedef {{id: string, rows: string[], x: number, y: number, height: number}} Box
+ * @typedef {{id: string, rows: string[], more: string, x: number, y: number, height: number}} Box
+ * `more` is the text of a last row, or empty
  * @typedef {{from: string, to: string}} Link from the box that is used to the box that uses it
  */
 
@@ -20,7 +21,8 @@ function layout(boxes, links) {
   /** @type {Box[][]} */
   const groups = [];
   for (const box of boxes) {
-    box.height = SIZE.head + (box.rows.length ? box.rows.length * SIZE.row + SIZE.foot : 0);
+    const rows = box.rows.length + (box.more ? 1 : 0);
+    box.height = SIZE.head + (rows ? rows * SIZE.row + SIZE.foot : 0);
     (groups[column.get(box.id) ?? 0] ??= []).push(box);
   }
   sortRows(groups, between);
@@ -106,4 +108,39 @@ function sortRows(groups, links) {
   }
 }
 
-if (typeof module !== 'undefined') module.exports = { layout, orderRows, SIZE };
+/**
+ * Everything that the starts use and that uses them, and the arrows in between. As in the
+ * lineage itself, nothing is followed through an arrow that only displays or an object in `last`.
+ * @param {string[]} starts
+ * @param {{source: string, target: string, only_displays: boolean}[]} arrows
+ * @param {(id: string) => boolean} last
+ */
+function path(starts, arrows, last) {
+  const ids = new Set(starts);
+  /** @type {Set<object>} */
+  const between = new Set();
+  for (const [here, there] of /** @type {const} */ ([['source', 'target'], ['target', 'source']])) {
+    /** @type {Map<string, typeof arrows>} */
+    const next = new Map();
+    for (const arrow of arrows) {
+      const known = next.get(arrow[here]);
+      if (known) known.push(arrow);
+      else next.set(arrow[here], [arrow]);
+    }
+    const seen = new Set(starts);
+    const waiting = [...starts];
+    while (waiting.length) {
+      for (const arrow of next.get(/** @type {string} */ (waiting.pop())) ?? []) {
+        const id = arrow[there];
+        between.add(arrow);
+        ids.add(id);
+        if (seen.has(id) || arrow.only_displays || last(id)) continue;
+        seen.add(id);
+        waiting.push(id);
+      }
+    }
+  }
+  return { ids, arrows: between };
+}
+
+if (typeof module !== 'undefined') module.exports = { layout, orderRows, path, SIZE };

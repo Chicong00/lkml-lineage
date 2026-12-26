@@ -54,6 +54,8 @@ class Lineage {
     /** @type {string[]} one id for each model that includes the file */
     this.ids = [];
     this.focus = '';
+    /** @type {Set<string>} the views whose fields are all shown */
+    this.opened = new Set();
     this.version = 0;
     this.model = '';
     /** @type {string[]} */
@@ -106,6 +108,11 @@ class Lineage {
     if (message.type === 'model') this.later(() => this.show(message.id));
     if (message.type === 'depth') {
       this.depths[levelOf(this.focus)] = { up: message.up, down: message.down };
+      if (this.focus) this.later(() => this.show(this.focus));
+    }
+    if (message.type === 'fields') {
+      if (message.all) this.opened.add(message.id);
+      else this.opened.delete(message.id);
       if (this.focus) this.later(() => this.show(this.focus));
     }
     if (message.type === 'follow') {
@@ -180,7 +187,9 @@ class Lineage {
   async show(id) {
     const call = ++this.latest;
     const depth = this.depths[levelOf(id)];
-    const found = await this.engine.ask('graph/lineage', { id, ...depth });
+    if (id !== this.focus) this.opened.clear();
+    const opened = [...this.opened];
+    const found = await this.engine.ask('graph/lineage', { id, ...depth, open: opened });
     if (call !== this.latest) return;
     this.focus = id;
     this.model = modelOf(id); // stay in it when the next file is in several models
@@ -193,6 +202,7 @@ class Lineage {
       lineage: found,
       models: this.ids.map((key) => ({ id: key, name: modelOf(key) })),
       ...depth,
+      opened,
       follow: this.follow,
       unreadable: this.unreadable,
     });

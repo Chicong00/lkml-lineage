@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator
 from dataclasses import dataclass
 
+from lkml_graph import looker_rules as rules
 from lkml_graph.graph import Edge, Graph, Node, only_displays
 
 # They are drawn as boxes. Everything else is a row in the box of its view or explore
@@ -18,12 +19,15 @@ LIMIT = 200
 class Item:
     """``uses``: the chosen object uses it. ``used_by``: it uses the chosen object.
 
-    Both are true in a circle, and neither for the box around a row that is shown.
+    Both are true in a circle. Neither is true for the box around a row, and for a field that is
+    only shown because its view is opened. ``hidden`` counts the fields of a view that are not
+    shown.
     """
 
     node: Node
     uses: bool = False
     used_by: bool = False
+    hidden: int = 0
 
 
 @dataclass(frozen=True)
@@ -73,10 +77,18 @@ def nodes_at(graph: Graph, file: str, line: int) -> list[Node]:
     return sorted(result, key=lambda node: node.id)
 
 
-def lineage(
-    graph: Graph, node_id: str, up: int | None, down: int | None, limit: int = LIMIT
+def lineage(  # noqa: PLR0913
+    graph: Graph,
+    node_id: str,
+    up: int | None,
+    down: int | None,
+    limit: int = LIMIT,
+    *,
+    opened: Collection[str] = (),
 ) -> Lineage:
     """Follow at most ``up`` links to what the node uses and ``down`` to what uses it.
+
+    All fields are shown of the views in ``opened``.
 
     Raises KeyError when there is no such node.
     """
@@ -92,6 +104,14 @@ def lineage(
         distance[key] = min(steps, distance.get(key, steps))
     shown = set(sorted(distance, key=lambda key: (distance[key], key))[:limit]) | {node_id}
     around = {_box(nodes, key) for key in shown} - shown
+    others: dict[str, list[str]] = defaultdict(list)
+    for node in graph.nodes:
+        # A timeframe is not a row of its own: its dimension_group is
+        if node.kind in rules.FIELD_KINDS and node.origin != "generated" and node.id not in shown:
+            box = _box(nodes, node.id)
+            if box in shown or box in around:
+                others[box].append(node.id)
+    shown |= {key for box in opened for key in others.pop(box, [])}
     explores: set[str] = set()
     if fields:
         box = _box(nodes, node_id)
@@ -100,7 +120,10 @@ def lineage(
     return Lineage(
         focus,
         "fields" if fields else "objects",
-        tuple(Item(nodes[key], key in uses, key in used_by) for key in sorted(shown | around)),
+        tuple(
+            Item(nodes[key], key in uses, key in used_by, len(others.get(key, ())))
+            for key in sorted(shown | around)
+        ),
         tuple(a for a in arrows if a.source in shown and a.target in shown),
         tuple(sorted(explores)),
         len(distance),

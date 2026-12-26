@@ -109,9 +109,12 @@ class _Engine:
             raise _WrongParamsError("Ask 'graph/at' first: it says which project to read")
         if any(depth is not None and type(depth) is not int for depth in (up, down)):
             raise _WrongParamsError("'up' and 'down' must be numbers, or null for no limit")
+        opened = params.get("open") or []
+        if type(opened) is not list or any(type(key) is not str for key in opened):
+            raise _WrongParamsError("'open' must be a list of ids")
         project, graph = self._load()
         try:
-            found = lineage(graph, node_id, up, down)
+            found = lineage(graph, node_id, up, down, opened=opened)
         except KeyError as error:
             raise _WrongParamsError(f"There is no object with the id {node_id}") from error
         names = {node.id: node.name for node in graph.nodes}
@@ -123,6 +126,7 @@ class _Engine:
                     **_describe(project, item.node),
                     "uses": item.uses,
                     "used_by": item.used_by,
+                    "hidden": item.hidden,
                 }
                 for item in found.items
             ],
