@@ -29,3 +29,12 @@ jobs:
       - run: uv run mypy
       # The tests are not in the repository, so only check that the command starts
       - run: uv run lkml-graph --version
+
+  vscode:
+    name: VS Code extension
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # There is nothing to install or build, so only check the syntax
+      - run: for file in packages/vscode/*.js packages/vscode/media/*.js; do node --check "$file" || exit 1; done
+        shell: bash

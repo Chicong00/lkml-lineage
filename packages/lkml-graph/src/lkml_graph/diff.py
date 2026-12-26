@@ -15,7 +15,7 @@ from typing import Any
 
 from lkml_graph import looker_rules as rules
 from lkml_graph.definition import Effect, Part
-from lkml_graph.graph import Edge, Graph, Node
+from lkml_graph.graph import Edge, Graph, Node, only_displays
 from lkml_graph.model import Diagnostic
 from lkml_graph.resolve import Origin
 
@@ -390,10 +390,9 @@ class _Comparison:
             # Looker only uses a join when a query needs it. An inherited value is compared itself
             return _weakest(level, CONDITIONAL) if target and target.kind == "join" else None
         via = set(edge.attrs.get("via", ()))
-        no_effect = bool(via) and via <= rules.WITHOUT_EFFECT_ON_VALUES | rules.DATAGROUP_PARAMS
         # The fields that read a column are linked themselves
         is_column = via == {"column"} and source.kind in _VIEWS and level != BROKEN
-        if no_effect or is_column:
+        if only_displays(edge) or is_column:
             return RELATED
         conditional = edge.kind == "conditional_ref" or edge.attrs.get("conditional")
         return _weakest(level, CONDITIONAL) if conditional else level

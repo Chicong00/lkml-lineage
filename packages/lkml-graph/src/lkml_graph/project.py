@@ -37,12 +37,16 @@ class Model:
 
 @dataclass(frozen=True)
 class Project:
-    """File names are relative to the project, or ``//name/path`` for imported projects."""
+    """File names are relative to the project, or ``//name/path`` for imported projects.
+
+    ``folders`` has the folder for each start of a name: ``""`` and ``//name/``.
+    """
 
     models: tuple[Model, ...]
     files: dict[str, ParsedFile]
     diagnostics: tuple[Diagnostic, ...]
     has_manifest: bool = False
+    folders: dict[str, Path] = field(default_factory=dict)
 
 
 class MissingDependenciesError(ProjectError):
@@ -80,6 +84,16 @@ def load_project(
     if not root.is_dir():
         raise ProjectError(f"Project folder does not exist: {root}")
     return _Loader(root, cache, version or Version()).load()
+
+
+def find_project(start: Path) -> Path:
+    """The nearest folder with a manifest, else the git repository, else ``start`` itself."""
+    folders = [start, *start.parents]
+    for marker in (MANIFEST, ".git"):
+        for folder in folders:
+            if (folder / marker).exists():
+                return folder
+    return start
 
 
 def install_dependencies(root: Path) -> list[str]:
@@ -169,6 +183,7 @@ class _Loader:
             self.parsed,
             tuple(ordered),
             (self.root / MANIFEST).is_file(),
+            {source.prefix: source.root for source in self.sources.values()},
         )
 
     def _collect(self, model: _File) -> tuple[tuple[str, ...], frozenset[str]]:

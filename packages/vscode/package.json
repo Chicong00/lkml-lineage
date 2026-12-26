@@ -1,0 +1,61 @@
+{
+  "name": "lkml-graph",
+  "displayName": "LookML Lineage",
+  "description": "Lineage of the LookML model, explore, view or field at your cursor.",
+  "version": "0.1.0",
+  "private": true,
+  "publisher": "chicong00",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Chicong00/LookML-Lineage-CLI.git",
+    "directory": "packages/vscode"
+  },
+  "engines": { "vscode": "^1.90.0" },
+  "categories": ["Visualization"],
+  "keywords": ["lookml", "looker", "lineage"],
+  "main": "./extension.js",
+  "activationEvents": [],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "It starts the lkml-graph program on your computer."
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "viewsContainers": {
+      "panel": [{ "id": "lkmlGraph", "title": "LookML Lineage", "icon": "$(type-hierarchy)" }]
+    },
+    "views": {
+      "lkmlGraph": [
+        { "id": "lkmlGraph.lineage", "name": "Lineage", "type": "webview", "icon": "$(type-hierarchy)" }
+      ]
+    },
+    "commands": [
+      {
+        "command": "lkmlGraph.show",
+        "title": "Show Lineage",
+        "category": "LookML Lineage",
+        "icon": "$(type-hierarchy)"
+      },
+      { "command": "lkmlGraph.restart", "title": "Restart", "category": "LookML Lineage" }
+    ],
+    "menus": {
+      "editor/title": [
+        { "command": "lkmlGraph.show", "group": "navigation", "when": "resourceExtname == .lkml" }
+      ]
+    },
+    "configuration": {
+      "title": "LookML Lineage",
+      "properties": {
+        "lkmlGraph.enginePath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Full path of the lkml-graph program. Leave it empty to find it by itself."
+        }
+      }
+    }
+  }
+}

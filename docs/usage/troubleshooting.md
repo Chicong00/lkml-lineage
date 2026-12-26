@@ -10,4 +10,14 @@
 | `INCOMPLETE: ... cannot be read` | Run `lkml-graph scan` to see the line with the error, and fix it |
 | `has changes that are not committed` | Commit them, or leave them out on purpose |
 
+In VS Code:
+
+| Message | What to do |
+|---|---|
+| `The program lkml-graph was not found` | [Install it](install.md), then click **Restart**. If it is installed, put its full path in the setting `lkmlGraph.enginePath` |
+| `This version of lkml-graph is too old` | Run `uv tool upgrade lkml-graph`, then click **Restart** |
+| `lkml-graph stopped` | The message ends with the reason. Click **Restart**. All messages are in the **Output** panel, under **LookML Lineage** |
+| `No model includes this file` | Looker does not use the file either, until a model includes it |
+| `Cannot be read, so changes in it are missing here` | Fix the file: `lkml-graph scan` shows the line with the error |
+
 For anything else, open an [issue](https://github.com/Chicong00/LookML-Lineage-CLI/issues). Issues are public, so **do not include LookML, SQL or names from your company**. The command, the problem code and a small made-up example are enough.

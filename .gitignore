@@ -7,7 +7,7 @@ docs/lkml-examples/
 # Python
 __pycache__/
 *.py[cod]
-.venv/
+.venv
 dist/
 build/
 *.egg-info/
@@ -30,4 +30,5 @@ out/
 htmlcov/
 
 # Tests are kept locally
-packages/lkml-graph/tests/
+packages/*/tests/
+test-project/

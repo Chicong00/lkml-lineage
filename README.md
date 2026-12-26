@@ -13,11 +13,11 @@
 
 <!-- Demo: add an image or video here, with a one-line caption. -->
 
-> **Early version.** The commands below work. Next is a VS Code extension that shows the lineage of the object at your cursor. The tool has not been tried on Windows or on a large real project.
+> **Early version.** The commands below work. The [VS Code extension](docs/usage/vscode.md) shows the lineage at your cursor, but is not in the Marketplace yet. The tool has not been tried on Windows or on a large real project.
 
 ## What is lkml-graph?
 
-lkml-graph is an **open-source command line tool that reads a LookML project and builds its lineage graph**.
+lkml-graph is an **open-source command line tool and VS Code extension that reads a LookML project and builds its lineage graph**.
 
 - Git shows which lines changed, but not what depends on them.
 - In LookML, one field can be used by other fields, joins, derived tables and every view that extends its own, often in files that the pull request doesn't show.
@@ -29,6 +29,7 @@ You get **the text changes from Git** and **the dependencies from lkml-graph**.
 ## Key features
 
 - **Impact of a change**: compare your work with `main` and see every changed, broken and affected object, with the path between them. Saving your files is enough: you don't need to commit or push.
+- **Lineage at your cursor**: in [VS Code](docs/usage/vscode.md), see what a model, explore, view or field uses and what uses it, also when nothing changed.
 - **Ready for pull requests**: one command writes a graph and tables as text. Paste it into a pull request, and GitHub shows the graph as a picture.
 - **Readable by AI reviewers**: the same text contains every name, file and line, so Copilot and other agents can use it.
 - **Lineage as code**: the whole graph is one JSON file with a documented [format](docs/designs/graph.md).
@@ -164,7 +165,8 @@ flowchart LR
 | Derived tables and datagroups                  | ✅   |         |
 | Liquid                                         | ✅   |         |
 | LookML dashboards                              | —   | ✅       |
-| VS Code extension with a live graph            | —   | ✅       |
+| Lineage at the cursor in VS Code               | ✅   |         |
+| Changes and what they affect in VS Code        | —   | ✅       |
 | Explores drawn as an ERD                       | —   | ✅       |
 | Tables and columns named inside SQL            | —   | Later   |
 | Looks and user-defined dashboards              | —   | —       |

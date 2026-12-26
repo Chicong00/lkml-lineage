@@ -1,8 +1,8 @@
 # Commands
 
-*`scan`, `diff`, `deps` and the scan cache are built. `select`, `export`, `serve`, `doctor`, the selectors and the bridge protocol are being designed.*
+*`scan`, `diff`, `deps`, `serve` and the scan cache are built. `select`, `export`, `doctor` and the selectors are being designed.*
 
-The command line, its exit codes, and how the VS Code extension will talk to the engine. All commands accept `--project <dir>` (default: nearest ancestor containing `manifest.lkml`, else the git repository, else cwd).
+The command line and its exit codes. All commands accept `--project <dir>` (default: nearest ancestor containing `manifest.lkml`, else the git repository, else cwd).
 
 ## 1. Global flags and exit codes
 | Flag | Meaning |
@@ -23,7 +23,7 @@ The command line, its exit codes, and how the VS Code extension will talk to the
 | 70 | Internal error (bug); stack trace on stderr |
 
 ## 2. Commands
-**`lkml-graph scan [--project DIR] [--out graph.json] [--strict]`**: build the canonical graph ([graph](graph.md)), then list every problem as `file:line: severity code: message` and count nodes and links. `--out -` writes only the JSON to stdout. Files that did not change since the last scan are read from the cache (§7), which never changes the result; `--no-cache` turns it off.
+**`lkml-graph scan [--project DIR] [--out graph.json] [--strict]`**: build the canonical graph ([graph](graph.md)), then list every problem as `file:line: severity code: message` and count nodes and links. `--out -` writes only the JSON to stdout. Files that did not change since the last scan are read from the cache (§5), which never changes the result; `--no-cache` turns it off.
 
 **`lkml-graph deps [--local NAME=PATH]`**: download the projects that `manifest.lkml` imports, at the exact commit recorded in `manifest_lock.lkml`, into the user-level cache ([LookML rules](lookml-rules.md) §2). `--local` records the folder of a `local_dependency`, which has no address in the manifest. This is the only command that uses the network. Any command that needs a missing project stops with exit code 3 and says to run `deps`.
 
@@ -33,7 +33,7 @@ The command line, its exit codes, and how the VS Code extension will talk to the
 
 **`lkml-graph diff --base <ref> --head <ref> [--format json|markdown|text] [--out FILE] [--depth N] [--fail-on none|broken|impacted|changed]`** — Git impact diff (v0.3). `--format markdown` writes a summary with a graph, to paste into a pull request ([diff](diff.md) §5). The base is the merge base of the two refs. `--head` defaults to the working tree (`WORKTREE`), or to `HEAD` with `--format markdown`. Commits are read with `git cat-file` into a temporary folder; the user's working tree, index and branches are never touched. `--fail-on impacted` also fails for broken links, and `changed` for any change.
 
-**`lkml-graph serve [--stdio]`** — long-running engine for editors (§4). Default and only transport in v0.x: stdio.
+**`lkml-graph serve --stdio`**: answer the questions of an editor until its input is closed ([lineage](lineage.md) §4). The VS Code extension starts it by itself.
 
 **`lkml-graph --version`**, **`lkml-graph doctor`** (prints engine/python/lkml versions, project detection, cache path).
 
@@ -63,48 +63,12 @@ Examples:
 | `path:views/finance/**` | all nodes defined in files under path |
 Rules: `*` glob allowed in `ref`; ambiguous selectors return all matches plus a warning; unknown kind -> exit 2; selector that matches nothing -> exit 0 with a stderr warning (exit 2 with `--strict`). "Upstream" = nodes reachable by following edges source->target (dependency direction, [graph](graph.md)). Traversal edge kinds default to all; `--no-conditional` drops `conditional_ref`.
 
-## 4. Bridge protocol (VS Code <-> engine)
-Transport: `lkml-graph serve --stdio`. Framing and envelope: **JSON-RPC 2.0 with LSP-style `Content-Length` headers** (UTF-8). Chosen over a custom protocol and over a full language server: simple, debuggable, and a real LSP can be layered later. Engine logs go to stderr only.
-
-Lifecycle: extension spawns the engine once per workspace; `initialize` -> `initialized`; engine keeps the parsed graph in memory and re-parses only files reported changed. Engine exit -> extension restarts with backoff and surfaces a status-bar warning.
-
-### Requests (extension -> engine)
-| Method | Params | Result |
-|---|---|---|
-| `initialize` | `{ protocol: 1, projectRoot, clientVersion }` | `{ protocol: 1, engineVersion, schemaVersion, capabilities }` |
-| `graph/scan` | `{}` | `{ stats, diagnostics }` (graph itself fetched on demand) |
-| `graph/subgraph` | `{ selector, maxNodes?: 1500, collapse?: "view"\|"field", includeConditional?: true }` | `{ nodes, edges, truncated, totalMatched }` |
-| `graph/nodeAt` | `{ file, line, character }` | `{ nodeId \| null, candidates: [nodeId] }` (cursor-aware focus: innermost block containing the position) |
-| `graph/location` | `{ nodeId }` | `{ file, startLine, endLine, extraLocations[] }` (jump-to-code from graph click) |
-| `graph/impactCount` | `{ file }` | `{ blocks: [{ nodeId, startLine, upstream, downstream }] }` (CodeLens) |
-| `graph/diff` | `{ base, head, depth? }` | `{ nodes, edges, changed: [{ nodeId, status }], impacted: [{ nodeId, severity, why: [{ nodeId, edgeKind }] }], broken, notImpacted }` (severity rules: [diff](diff.md)) |
-| `graph/diffText` | `{ base }` | `{ markdown, uncommitted: [file] }` (**Copy for pull request**: the same text as `diff --format markdown`) |
-| `graph/search` | `{ query, limit?: 12 }` | `{ hits: [{ nodeId, kind, file, line }], total }` (every word must match; name matches rank first) |
-| `shutdown` | | `null` |
-
-### Notifications
-Extension -> engine: `workspace/filesChanged { files: [{ path, change: "created"|"changed"|"deleted" }] }`, `workspace/unsavedBuffer { path, text }` (reserved; the graph is updated on save).
-Engine -> extension: `graph/updated { version, changedNodes: [nodeId], diagnostics }`, `engine/progress { token, message, percent? }`, `engine/log { level, message }`.
-
-### Errors
-JSON-RPC error codes: `-32602` invalid params (bad selector), `1001` project not found, `1002` git ref not found, `1003` truncated (informational result, not error), `1099` internal. Parse errors in LookML are **never** protocol errors; they are diagnostics. When a saved file cannot be parsed, the engine keeps the last version it could read and reports the file as outdated, so its fields do not look deleted.
-
-### Contract guarantees
-- Node/edge payload shape is exactly [graph](graph.md) (no extra layout fields; the webview computes layout with ELK locally).
-- `graph/subgraph` never returns more than `maxNodes`; `truncated: true` with `totalMatched` lets the UI offer "expand".
-- Every response includes `graphVersion` (monotonic) so the UI can ignore stale replies.
-- Protocol version mismatch -> `initialize` fails with a clear message (no silent degradation).
-
-## 5. Bundling note
-Extension resolves the engine in order: `lkmlGraph.enginePath` setting -> bundled platform binary -> `lkml-graph` on PATH. `doctor` is exposed in the command palette.
-
-## 6. Design notes
+## 4. Design notes
 1. The cache is user-level and never inside the repo.
 2. `diff` defaults to `--fail-on none`; CI opts in. `--fail-on broken` is the recommended CI setting.
 3. The graph for a base ref is cached by commit SHA, so a diff only rebuilds the head side.
-4. Box positions a user drags are UI state: kept per view in the editor, cleared by "Reset layout", never written to the repo or the graph JSON.
 
-## 7. Scan cache
+## 5. Scan cache
 - One JSON file for each scanned project, in the folder `parsed` of the user-level cache. `LKML_GRAPH_CACHE_DIR` moves the whole cache.
 - It holds the parsed content of each file under the SHA-256 of its bytes. File times are never used, so a changed file is always read again. Files with a parse error are not stored.
 - The graph itself is always built from scratch, because one changed file can affect any view.

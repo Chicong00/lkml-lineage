@@ -17,17 +17,18 @@ from lkml_graph.diff import RELATED, Diff, compare
 from lkml_graph.diff import to_json as diff_to_json
 from lkml_graph.git import Repository
 from lkml_graph.graph import Graph, build_graph, to_json
-from lkml_graph.manifest import MANIFEST
 from lkml_graph.markdown import Links, to_markdown
 from lkml_graph.model import ProjectError, Severity
 from lkml_graph.project import (
     MissingDependenciesError,
     Project,
     Version,
+    find_project,
     install_dependencies,
     load_project,
 )
 from lkml_graph.report import to_text
+from lkml_graph.serve import serve
 
 EXIT_OK = 0
 EXIT_DIFF = 1
@@ -89,6 +90,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-cache", action="store_true", help="read every file again, and do not store anything"
     )
 
+    serve_parser = commands.add_parser(
+        "serve",
+        help="answer questions of an editor",
+        description="Answer questions of an editor over standard input and output, until the "
+        "input is closed. The VS Code extension starts this by itself.",
+    )
+    serve_parser.add_argument(
+        "--stdio", action="store_true", required=True, help="use standard input and output"
+    )
+
     deps_parser = commands.add_parser(
         "deps",
         help="download the projects that manifest.lkml imports",
@@ -117,6 +128,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command is None:
         parser.print_help()
         return EXIT_OK
+    if args.command == "serve":
+        serve(sys.stdin.buffer, sys.stdout.buffer)
+        return EXIT_OK
     try:
         root = args.project or find_project(Path.cwd())
         if args.command == "scan":
@@ -127,16 +141,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ProjectError as error:
         _log(f"error: {error}")
         return EXIT_PROJECT_ERROR
-
-
-def find_project(start: Path) -> Path:
-    """The nearest folder with a manifest, else the git repository, else ``start`` itself."""
-    folders = [start, *start.parents]
-    for marker in (MANIFEST, ".git"):
-        for folder in folders:
-            if (folder / marker).exists():
-                return folder
-    return start
 
 
 def _run_scan(root: Path, out: str | None, strict: bool, *, use_cache: bool) -> int:

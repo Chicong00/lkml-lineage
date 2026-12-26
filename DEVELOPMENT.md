@@ -13,11 +13,21 @@ Then, once, in the root of the repo:
 uv sync --all-packages
 ```
 
+On macOS, `No module named 'lkml_graph'` can mean that the files in `.venv` are marked as hidden: this happens in some folders, such as `Documents`, and Python skips hidden `.pth` files. Keep the environment somewhere else: set `UV_PROJECT_ENVIRONMENT`, for example to `~/.venvs/lkml-graph`, and run `uv sync --all-packages` again.
+
 ## Running it
 
 ```sh
 uv run lkml-graph scan --project <folder of a LookML project>
 ```
+
+The VS Code extension needs no installation or build. Start VS Code with it:
+
+```sh
+code --extensionDevelopmentPath="$PWD/packages/vscode" <folder of a LookML project>
+```
+
+It uses the installed `lkml-graph`. To use your own version, put the path that `uv run which lkml-graph` prints (Windows: `uv run where lkml-graph`) in the setting `lkmlGraph.enginePath`. After a change, run **Developer: Reload Window**.
 
 ## Checks
 
@@ -28,13 +38,14 @@ uv run ruff check .
 uv run ruff format --check .
 uv run mypy
 uv run lkml-graph --version
+node --check packages/vscode/extension.js  # and the other .js files you changed
 ```
 
 The tests are not in the repository yet. In your pull request, describe how you checked the change.
 
 ## Where things are
 
-All code is in `packages/lkml-graph/src/lkml_graph/`, in the order a scan uses it:
+The engine is in `packages/lkml-graph/src/lkml_graph/`, in the order a scan uses it:
 
 | Module | Does |
 |---|---|
@@ -44,5 +55,14 @@ All code is in `packages/lkml-graph/src/lkml_graph/`, in the order a scan uses i
 | `fields.py`, `references.py`, `liquid.py` | Which fields exist, and which names the code mentions |
 | `graph.py` | Nodes, links and problems |
 | `definition.py`, `git.py`, `diff.py` | Compare two versions |
+| `lineage.py`, `serve.py` | The lineage of one object, and the questions of an editor |
 | `report.py`, `markdown.py`, `cli.py` | Output and the command line |
 | `looker_rules.py` | Every fixed list of Looker keywords, with the page that defines it |
+
+The extension is in `packages/vscode/`:
+
+| File | Does |
+|---|---|
+| `extension.js` | Follows the cursor and opens code |
+| `engine.js` | Starts `lkml-graph serve` and asks it questions |
+| `media/layout.js`, `media/view.js` | Place and draw the boxes |

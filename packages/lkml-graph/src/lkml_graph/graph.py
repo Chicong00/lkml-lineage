@@ -105,6 +105,12 @@ def build_graph(project: Project) -> Graph:
     )
 
 
+def only_displays(edge: Edge) -> bool:
+    """Whether a link only comes from parameters that cannot change a value."""
+    via = set(edge.attrs.get("via", ()))
+    return bool(via) and via <= rules.WITHOUT_EFFECT_ON_VALUES | rules.DATAGROUP_PARAMS
+
+
 def to_json(graph: Graph) -> str:
     """The canonical document: the same project always gives the same text."""
     document = {

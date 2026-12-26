@@ -1,6 +1,6 @@
-# Workspace root. The installable package lives in packages/lkml-graph.
+# Workspace root. The installable package lives in packages/lkml-graph. packages/vscode is JavaScript.
 [tool.uv.workspace]
-members = ["packages/*"]
+members = ["packages/lkml-graph"]
 
 [dependency-groups]
 dev = [
