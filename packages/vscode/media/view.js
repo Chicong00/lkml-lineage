@@ -1,7 +1,7 @@
 // @ts-check
 'use strict';
 
-/* global acquireVsCodeApi, layout, orderRows, path, SIZE */
+/* global acquireVsCodeApi, layout, orderRows, path, route, SIZE */
 
 // Draws the lineage that extension.js sends
 
@@ -512,8 +512,15 @@ function curve(from, to) {
     const low = Math.max(...boxes.map((b) => b.y + b.height)) + 60;
     return `M${x1},${from.y} C${x1 + 60},${low} ${x2 - 60},${low} ${x2},${to.y}`;
   }
-  const bend = Math.max(40, (x2 - x1) / 2);
-  return `M${x1},${from.y} C${x1 + bend},${from.y} ${x2 - bend},${to.y} ${x2},${to.y}`;
+  const others = boxes.filter((box) => box !== from.box && box !== to.box);
+  const points = route({ x: x1, y: from.y }, { x: x2, y: to.y }, others);
+  const parts = points.slice(1).map((next, i) => {
+    const last = points[i];
+    if (last.y === next.y) return `L${next.x},${next.y}`;
+    const bend = Math.max(points.length > 2 ? 0 : 40, (next.x - last.x) / 2);
+    return `C${last.x + bend},${last.y} ${next.x - bend},${next.y} ${next.x},${next.y}`;
+  });
+  return `M${x1},${from.y} ${parts.join(' ')}`;
 }
 
 // --- Moving around ---

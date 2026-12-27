@@ -144,4 +144,43 @@ function path(starts, arrows, last) {
   return { ids, arrows: between };
 }
 
-if (typeof module !== 'undefined') module.exports = { layout, orderRows, path, SIZE };
+/**
+ * The points between which an arrow is drawn, so that it passes above or below the boxes on its
+ * way and not behind them. From point to point it bends; across boxes it is a straight line.
+ * @param {{x: number, y: number}} start @param {{x: number, y: number}} end right of the start
+ * @param {{x: number, y: number, height: number}[]} boxes the ones it must not cross
+ */
+function route(start, end, boxes) {
+  const space = SIZE.gapY / 3;
+  const between = boxes
+    .filter((box) => box.x >= start.x && box.x + SIZE.width <= end.x)
+    .sort((a, b) => a.x - b.x);
+  /** @type {{left: number, right: number, taken: number[][]}[]} boxes above each other */
+  const stacks = [];
+  for (const { x, y, height } of between) {
+    const last = stacks[stacks.length - 1];
+    const taken = [y - space, y + height + space];
+    if (last && x < last.right) {
+      last.taken.push(taken);
+      last.right = Math.max(last.right, x + SIZE.width);
+    } else stacks.push({ left: x, right: x + SIZE.width, taken: [taken] });
+  }
+  const points = [start];
+  for (const { left, right, taken } of stacks) {
+    const from = points[points.length - 1];
+    let y = from.y + ((end.y - from.y) * (left - from.x)) / Math.max(1, end.x - from.x);
+    let [top, bottom] = [y, y];
+    // Boxes without room between them are passed as one
+    for (const [low, high] of taken.sort((a, b) => a[0] - b[0])) {
+      if (low < bottom && high > top) [top, bottom] = [Math.min(top, low), Math.max(bottom, high)];
+    }
+    for (const [low, high] of taken.sort((a, b) => b[1] - a[1])) {
+      if (low < bottom && high > top) [top, bottom] = [Math.min(top, low), Math.max(bottom, high)];
+    }
+    y = y - top <= bottom - y ? top : bottom;
+    points.push({ x: left, y }, { x: right, y });
+  }
+  return [...points, end];
+}
+
+if (typeof module !== 'undefined') module.exports = { layout, orderRows, path, route, SIZE };

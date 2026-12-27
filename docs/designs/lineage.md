@@ -24,7 +24,7 @@ The innermost object whose code contains the line of the cursor.
 | model | Its explores, then what those use |
 
 - **Uses** and **used by** follow the links of the [graph](graph.md) in both directions, two steps by default and one for a model. The user can choose 0 to 3 steps, or all.
-- All links between the shown objects are drawn, from what is used (left) to what uses it (right).
+- All links between the shown objects are drawn, from what is used (left) to what uses it (right). An arrow passes above or below the boxes on its way, so it can be followed.
 - The lineage of a field ends at a view, explore or join: the field does not need everything that they need.
 - A link that cannot change a value, such as `drill_fields`, is dotted and not followed further. These are the links that count as *related* in the [diff](diff.md) §3. A conditional link is dashed.
 - `includes` is left out, because a model includes every one of its views. So are links that are only in a SQL comment.
