@@ -184,6 +184,10 @@ Rule of thumb: **hard `references`** = always part of the compiled SQL; **`condi
 - `always_filter` names without a view belong to the base view.
 - `view_name:` in `explore` sets the base view (default = explore name).
 - Two joins of the same view with different aliases are two join nodes pointing to one view.
+- `aggregate_table` ([source](https://docs.cloud.google.com/looker/docs/reference/param-explore-aggregate-table)) and `query` ([source](https://docs.cloud.google.com/looker/docs/reference/param-explore-query)) -> `references` from the explore to the fields in `dimensions`, `measures`, `pivots`, `filters` and `sorts`. They store or suggest a query and do not change the explore, so a changed field makes the explore `related`. A deleted one is a broken link, at the line that names it.
+  - In `aggregate_table`, a name without a view belongs to the base view, as in the example of [`increment_key`](https://docs.cloud.google.com/looker/docs/reference/param-view-increment-key). The page of `query` only shows names with a view, so there it is `I003`.
+  - Of the `materialization`, `datagroup_trigger` and `increment_key` (a dimension of the base view) are links, and `${view.SQL_TABLE_NAME}` in `sql_trigger_value`. Other `${}` there is `I003`. `partition_keys`, `cluster_keys`, `sortkeys`, `indexes` and `distribution` name columns of the stored table, so they are not links.
+- `always_join` ([source](https://docs.cloud.google.com/looker/docs/reference/param-explore-always-join)) -> `references` from the explore to those join nodes. Every query uses these joins, so a change of one makes the explore `affected`, not `conditional`. The page calls the values view names and its examples use the name of the join. The name of a view whose join has another name is therefore `I003`.
 - `required_joins` -> `references` to those join nodes. `fields:` decides which fields are checked (§5).
 - `symmetric_aggregates`: not modeled, because it affects how measures are computed, not lineage.
 
@@ -209,4 +213,4 @@ Based on Looker's pages on [set](https://docs.cloud.google.com/looker/docs/refer
 - **[OPEN]** `ALL_FIELDS*` in a set or in `drill_fields`: these pages do not describe it, so it is `I003` and not linked.
 - A `datagroup` is a node of the model whose includes reach it. `datagroup_trigger`, and `persist_with` of an explore, are edges to it. `persist_with` of the model is the default for its explores, so its edge starts at the model.
 - A datagroup that is not in the model is `W001`. `persist_with` set more than once for one model is **[OPEN]**: all are linked, with `I003`.
-- Not linked yet: fields named in `aggregate_table`, `query` and `test`.
+- Not linked yet: fields named in `test`.

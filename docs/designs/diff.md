@@ -30,7 +30,7 @@ Both sides are resolved into full graphs and the graphs are compared. File moves
 - `extends` propagates only from nodes whose **own definition changed**. A child's inherited copy of an unchanged definition is not "changed" just because its parent was impacted; it is impacted only through its own resolved references.
 - A change that follows from another one is reported once. Copies of a new or deleted field in child views, the fields of a new or deleted view, and the fields of a new or deleted `dimension_group` carry `part_of` in the JSON and are only counted in the text.
 - A link that is only used for display or drilling (`html`, `link`, `drill_fields`, `fields`, ...) or for caching gives `related`, and the change stops there.
-- A changed or affected join makes its explore `conditional`, because Looker only uses a join when a query needs it.
+- A changed or affected join makes its explore `conditional`, because Looker only uses a join when a query needs it. With `always_join` it is `affected`.
 - A native derived table is compared column by column: a new or changed `column` only affects the fields that read it. Its other parts (`filters`, `limit`, ...) affect every field of the view, and how it is stored and rebuilt affects none.
 - A parent that is missing from `extends` is a broken link of the child.
 - A link that was already broken in the base is not reported again.

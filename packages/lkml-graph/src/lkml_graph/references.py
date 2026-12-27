@@ -91,8 +91,25 @@ def _in_block(block: ResolvedBlock) -> Iterator[Reference]:
     elif block.key in rules.EXPLORE_FILTER_BLOCKS:
         for found in find_references(block.items):
             yield Reference(found.text, block.key, found.origin)
+    elif block.key in rules.QUERY_BLOCKS:
+        yield from _in_query(block, block.key)
     elif block.key in rules.SQL_BLOCKS:
         yield from find_references(block.items)
+
+
+def _in_query(block: ResolvedBlock, via: str) -> Iterator[Reference]:
+    """The fields of an aggregate table or a query of an explore."""
+    for item in block.items:
+        origin = item.origins[-1]
+        if isinstance(item, ResolvedBlock):  # "query" and "materialization"
+            yield from _in_query(item, via)
+        elif isinstance(item, ResolvedParam):
+            if item.key == rules.INCREMENT_KEY:
+                yield Reference(item.value, via, origin)
+        elif item.key in rules.QUERY_FIELD_LISTS:
+            yield from (Reference(value, via, origin) for value in item.values)
+        elif item.key in ("filters", "sorts"):
+            yield from (Reference(pair.key, via, pair.origins[-1]) for pair in item.pairs)
 
 
 def find_in_explore_source(source: ResolvedBlock) -> Iterator[Reference]:

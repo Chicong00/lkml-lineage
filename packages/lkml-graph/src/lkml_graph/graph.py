@@ -496,11 +496,13 @@ class _ModelGraph:
         self._extends(explore, explore_id, "explore")
         self._uses_view(names, explore_id, names.view_of[names.base], explore.origins[0])
         for reference in find_references(explore.items):
-            # In these, a name without a view belongs to the explore's own view
-            in_filter = reference.via in rules.EXPLORE_FILTER_BLOCKS
-            scope = names.base if in_filter else None
+            scope = names.base if reference.via in rules.OWN_VIEW_BLOCKS else None
             self._explore_reference(names, explore_id, reference, scope)
         self._caching(explore_id, explore.items)
+        for table in blocks(explore.items, "aggregate_table"):
+            for stored in blocks(table.items, "materialization"):
+                self._materialization(explore_id, stored)
+        self._named_joins(names, explore_id, explore.items)
 
         for name, join in names.joins.items():
             join_id = f"{explore_id}.join:{name}"
@@ -550,16 +552,33 @@ class _ModelGraph:
                 elif fields and not self._is_template(join_id):
                     message = f"foreign_key needs a primary key in view '{view}', which has none"
                     self._report("LKML-W001", origin, message)
-            elif item.key == "required_joins" and not isinstance(
-                item, ResolvedBlock | ResolvedParam
-            ):
-                for name in item.values:
-                    if name in names.joins:
-                        target = f"{self._id('explore', names.explore.name)}.join:{name}"
-                        reference = Reference(name, item.key, origin)
-                        self._add(join_id, "references", target, reference)
-                    else:
-                        self._missing(join_id, "references", "join", name, origin)
+        self._named_joins(names, join_id, join.items)
+
+    def _named_joins(self, names: ExploreNames, source: str, items: tuple[Resolved, ...]) -> None:
+        """``always_join`` of an explore and ``required_joins`` of a join."""
+        for item in items:
+            if item.key not in rules.JOIN_LISTS or isinstance(item, ResolvedBlock | ResolvedParam):
+                continue
+            origin = item.origins[-1]
+            for name in item.values:
+                if name in names.joins:
+                    target = f"{self._id('explore', names.explore.name)}.join:{name}"
+                    self._add(source, "references", target, Reference(name, item.key, origin))
+                elif item.key == "always_join" and name in names.view_of.values():
+                    reference = Reference(name, item.key, origin)
+                    self._unclear(reference, "in always_join, when the join has another name")
+                else:
+                    self._missing(source, "references", "join", name, origin)
+
+    def _materialization(self, explore_id: str, block: ResolvedBlock) -> None:
+        """When an aggregate table is rebuilt."""
+        self._caching(explore_id, block.items)
+        for item in block.items:
+            if isinstance(item, ResolvedParam) and item.key.startswith("sql"):
+                for found in find_in_sql(item):
+                    reference = replace(found, via="aggregate_table")
+                    if not self._table_reference(explore_id, reference.kind, reference):
+                        self._unclear(reference, "in the materialization of an aggregate table")
 
     def _uses_view(self, names: ExploreNames, source: str, view: str, origin: Origin) -> None:
         if view in self.views:

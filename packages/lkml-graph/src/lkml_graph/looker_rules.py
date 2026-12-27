@@ -1,7 +1,7 @@
 """Every fixed list of Looker keywords in this package, with the page that defines it.
 
 LookML can only be understood by knowing its keywords, so these lists have to be kept up to date
-by hand. The pages were read from 2026-12-22 to 2026-12-24. How the keywords are used is explained
+by hand. The pages were read from 2026-12-22 to 2026-12-26. How the keywords are used is explained
 in docs/designs/lookml-rules.md.
 
 "Seen in Looker" marks the few rules that Looker's documentation does not give, or gives
@@ -60,6 +60,20 @@ ALL_FIELDS = "ALL_FIELDS*"
 FIELD_BLOCKS = {"access_filter", "filters"}
 # DOCS/reference/param-explore-always-filter, DOCS/reference/param-explore-conditionally-filter
 EXPLORE_FILTER_BLOCKS = {"always_filter", "conditionally_filter"}
+# Blocks of an explore that name the fields of a query: DOCS/reference/param-explore-query and, with
+# the query in a block of its own, DOCS/reference/param-explore-aggregate-table. The other lists in
+# them are "filters" and "sorts".
+QUERY_BLOCKS = {"aggregate_table", "query"}
+QUERY_FIELD_LISTS = {"dimensions", "measures", "pivots"}
+# In the materialization of an aggregate table: DOCS/reference/param-view-increment-key. The other
+# keys, such as "partition_keys", name columns of the stored table.
+INCREMENT_KEY = "increment_key"
+# In these, a name without a view belongs to the explore's own view. For aggregate_table, an example
+# on the page of increment_key shows it. The page of "query" does not say it.
+OWN_VIEW_BLOCKS = {"aggregate_table", *EXPLORE_FILTER_BLOCKS}
+# Joins of the explore, by name: DOCS/reference/param-join-required-joins,
+# DOCS/reference/param-explore-always-join
+JOIN_LISTS = {"always_join", "required_joins"}
 # Blocks that contain more SQL: DOCS/reference/param-field-case and, for "create_process",
 # DOCS/reference/param-view-derived-table
 SQL_BLOCKS = {"case", "create_process", "when"}
