@@ -94,8 +94,8 @@ The code column links to the lines on GitHub at the compared commit, and shows t
 - `--out` writes UTF-8. It is recommended over `>` and piping to the clipboard, because a Windows shell can change the encoding.
 - The tool does not contact GitHub. A CI job that posts the text and updates its own comment is an optional example, added later.
 
-**In the editor (v0.4):**
-- **Copy for pull request** puts this same text on the clipboard. It is the main way to share a change: it can be searched, its fields link to the code, and AI agents can read it.
-- **Save as image** writes the graph on screen to a PNG file, for tickets and chats that do not draw Mermaid. The image names the compared commits, or says that it includes uncommitted changes. There is no image export in the command line, because drawing one would need a browser.
+**In the editor:**
+- **Copy for pull request** in the [panel](lineage.md#changes) puts this same text on the clipboard. It is the main way to share a change: it can be searched, its fields link to the code, and AI agents can read it.
+- **Save as image** (not built) writes the graph on screen to a PNG file, for tickets and chats that do not draw Mermaid. The image names the compared commits, or says that it includes uncommitted changes. There is no image export in the command line, because drawing one would need a browser.
 
 **[OPEN]** The longest text and the largest diagram that GitHub accepts are not in its documentation on diagrams. Both are to be tried in a real pull request before v0.3 ships.

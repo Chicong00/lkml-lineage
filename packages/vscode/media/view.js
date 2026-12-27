@@ -97,7 +97,7 @@ window.addEventListener('message', ({ data }) => {
     }
   }
   if (data.type === 'note') {
-    if (shown) drawNotes(data.text);
+    if (shown) drawNotes(data.text, data.done);
     else message.replaceChildren(data.text);
   }
 });
@@ -161,6 +161,11 @@ function drawToolbar() {
     toolbar.append(group('Model', choice(models, found ? found.model : focus.id, (id) => ({ type: 'model', id }))));
   }
   if (!found) toolbar.append(group('Uses', ...steps('up')), group('Used by', ...steps('down')), follow());
+  if (found && !found.message) {
+    const copy = button('Copy for pull request', () => vscode.postMessage({ type: 'copy', base: found.base }));
+    copy.title = 'Copies the committed changes as text with a graph, for GitHub';
+    toolbar.append(copy);
+  }
   toolbar.append(button('Fit', () => (fit(0.1), move())), reset);
   reset.hidden = !placed.size;
 }
@@ -197,8 +202,8 @@ function follow() {
   return label;
 }
 
-/** @param {string} extra */
-function drawNotes(extra) {
+/** @param {string} extra a warning @param {string} [done] what an action did */
+function drawNotes(extra, done) {
   const { explores, total, nodes } = shown.lineage;
   notes.replaceChildren();
   if (picked?.arrow) {
@@ -220,6 +225,7 @@ function drawNotes(extra) {
     const text = `Cannot be read, so changes in it are missing here: ${shown.unreadable.join(', ')}`;
     notes.append(warning(text));
   }
+  if (done) notes.append(line(done));
   if (extra) notes.append(warning(extra));
 }
 

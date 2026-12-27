@@ -53,6 +53,7 @@ A second tab shows the [diff](diff.md) of the branch, by the same rules and with
 - A broken link is drawn from the deleted object, or from the name that is not found. Also when it only displays something, which the graph of the pull request leaves out.
 - A deleted object has no code to open. Its tooltip says where it was.
 - The same words are shown in the lineage, and the tab has the number of changes.
+- **Copy for pull request** puts the [text for a pull request](diff.md#5-pull-request-text) on the clipboard. It covers commits only, so the panel names LookML files with changes that are not committed.
 - It is updated with the lineage, and after a commit or a change of branch.
 
 ## 4. Protocol
@@ -64,6 +65,7 @@ The extension starts `lkml-graph serve --stdio` once for each window. They excha
 | `graph/at` | `file` (full path), `line` (from 1) | `ids` (one for each model), `message`, `unreadable` (files), `version` |
 | `graph/lineage` | `id`, `up`, `down` (`null`: no limit), `open` (ids of views to show all fields of, may be left out) | `focus`, `level`, `nodes`, `arrows`, `explores`, `total`, `version` |
 | `graph/changes` | `file`, `base` (branch, or `null`), `model` (id, or `null`) | `base`, `branches`, `message`, `commit`, `changed` (number), `summary`, `model`, `models`, `nodes`, `arrows`, `explores`, `total`, `statuses` (a word for each object of every model), `problems`, `unreadable`, `version` |
+| `graph/pullRequest` | `file`, `base` | `text` (Markdown), `uncommitted` (files) |
 | `graph/search` | `file`, `text` | `found` (12 at most), `total` |
 | `workspace/filesChanged` | | None, it is a notification. The project is read again with the next question |
 | `shutdown` | | `null`, and the program ends. It also ends when its input is closed |

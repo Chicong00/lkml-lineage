@@ -18,11 +18,12 @@ from lkml_graph.diff import compare
 from lkml_graph.git import Repository
 from lkml_graph.graph import Graph, Node, build_graph
 from lkml_graph.lineage import Arrow, lineage, nodes_at, search
+from lkml_graph.markdown import Links, to_markdown
 from lkml_graph.model import ProjectError
 from lkml_graph.project import Project, Version, find_project, load_project
 from lkml_graph.report import Rows, place
 from lkml_graph.resolve import Origin
-from lkml_graph.versions import load_base, load_disk, unreadable
+from lkml_graph.versions import load_base, load_both, load_disk, unreadable
 
 PROTOCOL = 1
 SEARCH_LIMIT = 12
@@ -71,6 +72,7 @@ class _Engine:
             "graph/at": self._at,
             "graph/lineage": self._lineage,
             "graph/changes": self._changes,
+            "graph/pullRequest": self._pull_request,
             "graph/search": self._search,
             "workspace/filesChanged": self._files_changed,
         }
@@ -178,6 +180,24 @@ class _Engine:
             ],
             "unreadable": sorted(unreadable(before) | unreadable(after)),
             "version": self.version,
+        }
+
+    def _pull_request(self, params: dict[str, Any]) -> dict[str, Any]:
+        """The same text as ``lkml-graph diff --format markdown``, which compares commits."""
+        self._open(params)
+        base = _get(params, "base", str)
+        assert self.root is not None
+        repository, cache = Repository(self.root), ParseCache(self.root)
+        head = repository.commit("HEAD")
+        start = repository.merge_base(repository.commit(base), head)
+        before, after = load_both(repository, start, head, cache)
+        cache.save()
+        diff = compare(build_graph(before), build_graph(after))
+        incomplete = sorted(unreadable(before) | unreadable(after))
+        links = Links(repository.web_address(), start, head)
+        return {
+            "text": to_markdown(diff, (base, repository.branch()), links, incomplete),
+            "uncommitted": repository.uncommitted(),
         }
 
     def _both(

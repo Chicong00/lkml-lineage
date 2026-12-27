@@ -62,4 +62,4 @@ Click **Changes**. It compares your files with the branch in **Compared with**, 
 
 Click an object to see how the change gets there. The same words are shown in the lineage. A change of only a label or a description is not listed, because nothing depends on it.
 
-To put the changes in a pull request, use [`lkml-graph diff`](commands.md).
+To put the changes in a pull request, commit them, click **Copy for pull request** and paste the text in its description on GitHub. [`lkml-graph diff`](commands.md) writes the same text.

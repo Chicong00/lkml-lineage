@@ -43,5 +43,19 @@ def load_disk(repository: Repository, cache: ParseCache | None, readable: Files)
     return load_project(repository.root, cache, version)
 
 
+def load_both(
+    repository: Repository, base: str, head: str | None, cache: ParseCache | None
+) -> tuple[Project, Project]:
+    """Two commits, or a commit and the files on disk when ``head`` is None."""
+    before = load_base(repository, base, cache)
+    if head:
+        after = load_commit(repository, head, cache, before.files)
+    else:
+        after = load_disk(repository, cache, before.files)
+    if unreadable(before):
+        before = load_base(repository, base, cache, after.files)
+    return before, after
+
+
 def unreadable(project: Project) -> set[str]:
     return {d.file for d in project.diagnostics if d.code == "LKML-E001"}

@@ -120,6 +120,7 @@ class Lineage {
       this.memory.update('base', message.base);
       this.later(() => this.showChanges(), 0);
     }
+    if (message.type === 'copy') this.copy(message.base);
     if (message.type === 'search') this.search(message.text);
     if (message.type === 'open') this.open(message.id);
     if (message.type === 'focus') {
@@ -272,6 +273,20 @@ class Lineage {
     if (call !== this.latest) return undefined;
     this.keepPlaces(found.nodes ?? []);
     return this.post({ type: 'changes', found });
+  }
+
+  /** Puts the text for a pull request on the clipboard. @param {string} base */
+  async copy(base) {
+    try {
+      const { text, uncommitted } = await this.engine.ask('graph/pullRequest', { file: this.file, base });
+      await vscode.env.clipboard.writeText(text);
+      const missing = uncommitted.length
+        ? `The copied text does not include changes that are not committed: ${uncommitted.join(', ')}`
+        : '';
+      this.post({ type: 'note', done: 'Copied. Paste it in the description of the pull request.', text: missing });
+    } catch (error) {
+      this.note(`Not copied: ${error.message}`);
+    }
   }
 
   /** @param {string} text */

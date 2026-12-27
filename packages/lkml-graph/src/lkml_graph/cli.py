@@ -25,7 +25,7 @@ from lkml_graph.project import (
 )
 from lkml_graph.report import to_text
 from lkml_graph.serve import serve
-from lkml_graph.versions import load_base, load_commit, load_disk, unreadable
+from lkml_graph.versions import load_both, unreadable
 
 EXIT_OK = 0
 EXIT_DIFF = 1
@@ -168,13 +168,7 @@ def _run_diff(root: Path, args: argparse.Namespace) -> int:
     head = repository.commit(args.head or "HEAD")
     start = repository.merge_base(base, head)
     cache = None if args.no_cache else ParseCache(root)
-    before = load_base(repository, start, cache)
-    if args.head:
-        after = load_commit(repository, head, cache, before.files)
-    else:
-        after = load_disk(repository, cache, before.files)
-    if unreadable(before):
-        before = load_base(repository, start, cache, after.files)
+    before, after = load_both(repository, start, head if args.head else None, cache)
     if cache and (reason := cache.save()):
         _log(f"warning: the cache was not saved ({reason}). The next run will not be faster")
     if not before.files and not after.files:
