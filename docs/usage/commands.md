@@ -61,6 +61,7 @@ Explores: customer_facts, orders
 | Affected | An object that uses something changed. The line shows the path from the change |
 | `conditional` | Affected only through Liquid, or through a join that only some queries use |
 | Explores | Explores that contain any of these |
+| Dashboards | Dashboards that contain any of these |
 
 Your files and branches are never changed. If your branch started from another branch, use its name instead of `main`.
 

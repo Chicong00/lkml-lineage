@@ -66,7 +66,7 @@ class Parent:
 
 @dataclass(frozen=True)
 class ResolvedObject:
-    """A view or explore with everything it inherits. ``parents`` are in order: last wins.
+    """A view, explore or dashboard, with what it inherits. ``parents`` are in order: last wins.
 
     ``missing`` are the parents that are not in the model.
     """
@@ -87,6 +87,7 @@ class ResolvedModel:
     name: str
     views: dict[str, ResolvedObject]
     explores: dict[str, ResolvedObject]
+    dashboards: dict[str, ResolvedObject]
     datagroups: dict[str, ResolvedBlock]
     persist_with: tuple[ResolvedParam, ...]
     diagnostics: tuple[Diagnostic, ...]
@@ -98,6 +99,7 @@ def resolve_model(project: Project, model: Model) -> ResolvedModel:
 
 # dimension_group is not here: its own name is not a field, only the names it generates are
 _FIELD_NAMES = rules.FIELD_KINDS - {"dimension_group"}
+_KINDS = ("view", "explore", "dashboard")
 _EXTENDED = f"${{{rules.EXTENDED}}}"
 
 
@@ -132,6 +134,7 @@ class _Resolver:
             self.model.name,
             {name: item for (kind, name), item in objects if kind == "view"},
             {name: item for (kind, name), item in objects if kind == "explore"},
+            {name: item for (kind, name), item in objects if kind == "dashboard"},
             self.datagroups,
             tuple(self.persist_with),
             tuple(ordered),
@@ -143,7 +146,7 @@ class _Resolver:
             for item in parsed.items if parsed else ():
                 if item.key in ("datagroup", "persist_with"):
                     self._caching(_convert(item, self.model.name, file))
-                if not isinstance(item, Block) or item.key not in ("view", "explore"):
+                if not isinstance(item, Block) or item.key not in _KINDS:
                     continue
                 name = item.name or ""
                 key = (item.key, name.removeprefix("+"))

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any
@@ -45,20 +45,30 @@ class Part:
 Definition = dict[str, Part]
 
 
-def define(items: Iterable[Resolved], owner: str) -> Definition:
-    """``items`` are the parameters of one object, and ``owner`` the view or explore it is in."""
+def define(
+    items: Iterable[Resolved], owner: str, values: Collection[str] | None = None
+) -> Definition:
+    """``items`` are the parameters of one object, and ``owner`` the view or explore it is in.
+
+    ``values`` are the parameters that can change a value, when only a few can.
+    """
     groups: dict[str, list[Resolved]] = {}
     effects: dict[str, Effect] = {}
     for key, effect, item in _parts(items):
         groups.setdefault(key, []).append(item)
         effects[key] = effect
+        if values is not None:
+            effects[key] = Effect.VALUE if key in values else Effect.NONE
     return {key: _part(found, effects[key], owner) for key, found in groups.items()}
 
 
 def define_object(target: ResolvedObject) -> Definition:
-    """A view or explore without its fields, sets and joins, which are objects of their own."""
-    members = {"set", "test"} | rules.FIELD_KINDS if target.kind == "view" else {"join"}
-    result = define((i for i in target.items if i.key not in members), target.name)
+    """A view, explore or dashboard without the objects in it, which are compared themselves."""
+    if target.kind == "dashboard":
+        result = define((), target.name)
+    else:
+        members = {"set", "test"} | rules.FIELD_KINDS if target.kind == "view" else {"join"}
+        result = define((i for i in target.items if i.key not in members), target.name)
     parents = (*target.parents, *target.missing)
     if parents:
         names = [parent.name for parent in parents]

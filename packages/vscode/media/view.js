@@ -19,12 +19,15 @@ const OBJECT_COLORS = {
   view: ['view'],
   pdt: ['pdt'],
   explore: ['explore', 'join'],
+  dashboard: ['dashboard', 'tile'],
   dimension: ['dimension', 'dimension_group'],
   measure: ['measure'],
-  input: ['filter', 'parameter'],
+  input: ['filter', 'parameter', 'dashboard_filter'],
   other: ['model', 'table', 'datagroup', 'set'],
   missing: ['unresolved'],
 };
+// Their title says the kind in its color, so they have no mark and are not in the legend
+const TITLE_ONLY = ['view', 'pdt', 'explore', 'dashboard'];
 const STATUSES = ['broken', 'added', 'modified', 'deleted', 'affected', 'conditional'];
 const LINK_COLORS = ['extends', 'derives_from', 'joins', 'references', 'contains', 'belongs_to'];
 
@@ -258,7 +261,7 @@ function drawLegend() {
   };
   const stroke = (style) =>
     shape('path', { d: 'M1,7 L25,7', class: `arrow ${style}`, 'marker-end': `url(#tip-${style.split(' ')[0]})` });
-  const kinds = new Set(nodes.map((n) => n.kind));
+  const kinds = new Set(nodes.map((n) => n.kind).filter((kind) => !TITLE_ONLY.includes(kind)));
   const objects = Object.keys(OBJECT_COLORS).map((style) => {
     const names = OBJECT_COLORS[style].filter((kind) => kinds.has(kind));
     return [mark(style), names.map((kind) => kindName({ kind })).join(', '), names.length];
@@ -485,7 +488,7 @@ function part(node, y, height, focus) {
   if (node.severity) facts.push(node.severity);
   group.append(
     shape('rect', { x: 1, y: y + 1, width: SIZE.width - 2, height: height - 2, rx: 4, class: 'hit' }),
-    shape('rect', { x: 1, y: y + 3, width: 4, height: height - 6, rx: 1, class: 'mark' }),
+    ...(!TITLE_ONLY.includes(node.kind) ? [shape('rect', { x: 1, y: y + 3, width: 4, height: height - 6, rx: 1, class: 'mark' })] : []),
     title(facts.join('\n'))
   );
   return group;
@@ -691,7 +694,7 @@ function kindName(node) {
 /** `Σ sum` for a measure, else its type or what kind it is, when that is not clear without it. */
 function typeName(node) {
   if (node.kind === 'measure') return `Σ ${node.type ?? ''}`.trim();
-  if (node.kind === 'dimension') return node.type ?? '';
+  if (node.kind === 'dimension' || node.kind === 'tile') return node.type ?? '';
   return isRow(node) ? kindName(node) : '';
 }
 
@@ -701,7 +704,7 @@ function objectColor(node) {
 
 /** Everything else is a box. */
 function isRow(node) {
-  return !['view', 'pdt', 'explore', 'model', 'table', 'datagroup', 'unresolved'].includes(node.kind);
+  return !['view', 'pdt', 'explore', 'dashboard', 'model', 'table', 'datagroup', 'unresolved'].includes(node.kind);
 }
 
 /** The box that a shown object is in. A box is in itself. */

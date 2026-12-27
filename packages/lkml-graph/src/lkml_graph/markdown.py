@@ -74,6 +74,8 @@ def _parts(
         yield from ("", *_affected(rows.affected, links))
     if rows.explores:
         yield from ("", f"**Explores:** {', '.join(_code(name) for name in rows.explores)}")
+    if rows.dashboards:
+        yield from ("", f"**Dashboards:** {', '.join(_code(name) for name in rows.dashboards)}")
     yield from ("", "<sub>Looks and user-defined dashboards are not included.</sub>")
 
 

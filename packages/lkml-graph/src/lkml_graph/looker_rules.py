@@ -1,7 +1,7 @@
 """Every fixed list of Looker keywords in this package, with the page that defines it.
 
 LookML can only be understood by knowing its keywords, so these lists have to be kept up to date
-by hand. The pages were read from 2026-12-22 to 2026-12-26. How the keywords are used is explained
+by hand. The pages were read from 2026-12-22 to 2026-12-27. How the keywords are used is explained
 in docs/designs/lookml-rules.md.
 
 "Seen in Looker" marks the few rules that Looker's documentation does not give, or gives
@@ -129,6 +129,40 @@ PERSISTENCE = {"datagroup_trigger", "interval_trigger", "persist_for", "sql_trig
 # DOCS/reference/param-model-persist-with
 DATAGROUP_PARAMS = {"datagroup_trigger", "persist_with"}
 
+# --- Dashboards ---
+
+# DOCS/reference/param-lookml-dashboard and the page of each type of tile, such as
+# DOCS/reference/param-lookml-dashboard-table-chart
+
+# Lists of fields in a tile. The other parameters of a tile that name fields are "sorts" (with "asc"
+# or "desc" behind the field), "filters", "listen" and the ones below
+TILE_FIELD_LISTS = {
+    *("dimensions", "fields", "fill_fields", "hidden_fields", "measures", "pivots", "subtotals"),
+}
+# Custom fields and table calculations of a tile, each with its name under one of these keys
+DYNAMIC_FIELDS = "dynamic_fields"
+DYNAMIC_FIELD_KINDS = {"dimension", "measure", "table_calculation"}
+# Looker expressions: DOCS/creating-looker-expressions
+TILE_EXPRESSIONS = {"expression", "filter_expression"}
+# Behind a field in an expression, for its total: DOCS/creating-looker-expressions, "Add totals"
+TOTALS = (":row_total", ":total")
+# Queries inside a tile, each with parameters of its own
+MERGED_QUERIES = "merged_queries"
+# What a tile queries. Its other parameters say how it looks
+TILE_QUERY = {
+    *("column_limit", "dynamic_fields", "explore", "filter_expression", "filters", "limit"),
+    *("listen", "merged_queries", "model", "query_timezone", "row_total", "sorts", "total"),
+    *TILE_FIELD_LISTS,
+}
+# The value a dashboard filter starts with. Its explore, field and other filters only choose what it
+# suggests: #field, #listens_to_filters on the dashboard page
+DASHBOARD_FILTER_VALUE = {"default_value"}
+DASHBOARD_FILTER_SUGGESTIONS = {"field", "listens_to_filters"}
+# Named in Looker's own files, but not described in its documentation
+UNDOCUMENTED_TILE_PARAMS = {"hidden_pivots"}
+# DOCS/reference/param-manifest-constant
+CONSTANT = "@{"
+
 # --- What can change a value ---
 
 # DOCS/reference/param-field, DOCS/reference/param-view, DOCS/reference/param-explore,
@@ -152,6 +186,7 @@ WITHOUT_EFFECT_ON_VALUES = {
     *("value_format", "value_format_name"),
     # "Query Parameters": access, caching and aggregate tables
     *("aggregate_table", "persist_for", "persist_with", "required_access_grants"),
+    *DASHBOARD_FILTER_SUGGESTIONS,
 }
 # DOCS/reference/param-view-derived-table: the others say how the table is stored and rebuilt
 DERIVED_TABLE_CONTENT = {"create_process", "sql", "sql_create"}

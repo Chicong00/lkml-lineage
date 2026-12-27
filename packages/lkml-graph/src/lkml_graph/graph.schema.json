@@ -158,6 +158,18 @@
               "description": "A datagroup."
             },
             {
+              "const": "dashboard",
+              "description": "A LookML dashboard."
+            },
+            {
+              "const": "tile",
+              "description": "A tile of a dashboard: an entry of its 'elements'. Named '#2' when the second one has no name."
+            },
+            {
+              "const": "dashboard_filter",
+              "description": "A filter of a dashboard."
+            },
+            {
               "const": "table",
               "description": "A database table, named in sql_table_name."
             },
@@ -238,11 +250,11 @@
       "type": "object",
       "properties": {
         "type": {
-          "description": "The LookML type of a field.",
+          "description": "The LookML type of a field, tile or dashboard filter.",
           "type": "string"
         },
         "label": {
-          "description": "The label as written, which can contain Liquid.",
+          "description": "The label as written, which can contain Liquid. For a dashboard, tile or dashboard filter, its title.",
           "type": "string"
         },
         "hidden": {
@@ -424,6 +436,10 @@
         },
         "excluded": {
           "description": "The target is only named to leave it out, as in '-field'. Left out when it does not apply.",
+          "const": true
+        },
+        "in_query": {
+          "description": "The link is from a tile to something its query uses. Left out when it does not apply.",
           "const": true
         }
       }

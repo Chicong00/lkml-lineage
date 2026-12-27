@@ -1,6 +1,6 @@
 # Diff
 
-*Built, except dashboards and what is marked as for the editor. The [panel](lineage.md#changes) shows the same diff. The [demo](../demo/index.html) shows an earlier version of these rules.*
+*Built, except what is marked as for the editor. The [panel](lineage.md#changes) shows the same diff. The [demo](../demo/index.html) shows an earlier version of these rules.*
 
 What counts as a change, how it travels along the links, and what the pull request text contains.
 
@@ -31,6 +31,8 @@ Both sides are resolved into full graphs and the graphs are compared. File moves
 - A change that follows from another one is reported once. Copies of a new or deleted field in child views, the fields of a new or deleted view, and the fields of a new or deleted `dimension_group` carry `part_of` in the JSON and are only counted in the text.
 - A link that is only used for display or drilling (`html`, `link`, `drill_fields`, `fields`, ...) or for caching gives `related`, and the change stops there.
 - A changed or affected join makes its explore `conditional`, because Looker only uses a join when a query needs it. With `always_join` it is `affected`.
+- A tile is linked to the joins its query needs, so a change of another join of its explore does not reach it.
+- A tile is `modified` when its query changed, and a dashboard filter when its `default_value` changed. How they look is not compared.
 - A native derived table is compared column by column: a new or changed `column` only affects the fields that read it. Its other parts (`filters`, `limit`, ...) affect every field of the view, and how it is stored and rebuilt affects none.
 - A parent that is missing from `extends` is a broken link of the child.
 - A link that was already broken in the base is not reported again.
@@ -56,7 +58,7 @@ Every impacted node carries `why`: the shortest path from a changed node.
 
 - Summary first: changed, broken and affected counts, then the graph.
 - Only changed, broken and affected nodes are drawn, with only those fields inside each view. Unchanged neighbors are optional.
-- `related` is not listed. The names of the explores are, in one line.
+- `related` is not listed. The names of the explores and dashboards are, in one line each.
 - A broken object is listed with its broken link, and not again as affected.
 - Selecting a node shows its why-path. Selecting an arrow shows its two ends.
 - Impact can be grouped by dashboard or explore.
@@ -76,7 +78,7 @@ The parts, in this order. A part with nothing to say is left out:
 3. **Changed**, sorted by file: object, change, code.
 4. **Broken links**: object, what is missing, code.
 5. **Affected**: the path from the change, and the code. Folded with `<details>` above 10 rows, and always complete.
-6. **Explores**, in one line.
+6. **Explores** and **dashboards**, in one line each.
 7. One line that Looks and user-defined dashboards are not included. Files that could not be read are named under the first line.
 
 The code column links to the lines on GitHub at the compared commit, and shows the file and line as text. A deleted object links to the old commit. The links work after the branch is pushed. When the remote `origin` is not on GitHub, there is no link.

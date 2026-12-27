@@ -16,24 +16,28 @@ from typing import Any
 from lkml_graph import __version__
 from lkml_graph import looker_rules as rules
 from lkml_graph.definition import Definition, define, define_object
-from lkml_graph.fields import ExploreNames, ViewFields, blocks, explore_names, param
+from lkml_graph.fields import ExploreNames, ViewFields, blocks, explore_names, param, values
 from lkml_graph.liquid import Form
 from lkml_graph.manifest import MANIFEST
 from lkml_graph.model import Diagnostic, Severity
 from lkml_graph.project import Model, Project
 from lkml_graph.references import (
     Reference,
+    dynamic_names,
     find_columns,
     find_in_explore_source,
     find_in_sql,
+    find_in_tile,
     find_references,
     find_words,
+    pairs,
     without_comments,
 )
 from lkml_graph.resolve import (
     Origin,
     Resolved,
     ResolvedBlock,
+    ResolvedList,
     ResolvedModel,
     ResolvedObject,
     ResolvedParam,
@@ -91,9 +95,14 @@ def build_graph(project: Project) -> Graph:
     nodes: dict[str, Node] = {}
     edges: list[Edge] = []
     diagnostics = set(project.diagnostics)
-    for model in project.models:
-        builder = _ModelGraph(project, model)
+    builders = [_ModelGraph(project, model) for model in project.models]
+    for builder in builders:
         builder.build()
+    models = {builder.model.name: builder for builder in builders}
+    for builder in builders:  # a tile can query an explore of another model
+        builder.build_dashboards(models)
+    for builder in builders:
+        builder.report_problems()
         nodes.update(builder.nodes)
         edges += builder.edges()
         diagnostics |= builder.diagnostics
@@ -108,6 +117,8 @@ def build_graph(project: Project) -> Graph:
 def only_displays(edge: Edge) -> bool:
     """Whether a link only comes from parameters that cannot change a value."""
     via = set(edge.attrs.get("via", ()))
+    if edge.attrs.get("in_query"):  # "fields" of a tile, unlike those of an explore
+        return False
     return bool(via) and via <= rules.WITHOUT_EFFECT_ON_VALUES | rules.DATAGROUP_PARAMS
 
 
@@ -208,6 +219,7 @@ class _ModelGraph:
         self.uses: dict[str, list[tuple[ExploreNames, str]]] = defaultdict(list)
         # native derived table -> its columns -> the explore fields they contain
         self.columns: dict[str, dict[str, list[_Answer]]] = {}
+        self.named: dict[tuple[str, str], list[Reference]] = {}  # see _names_in
         for names in self.explores.values():
             if not names.explore.extension_required:
                 for alias, view in names.view_of.items():
@@ -235,7 +247,6 @@ class _ModelGraph:
             self._view(fields)
         for names in self.explores.values():
             self._explore(names)
-        self._report_problems()
 
     def edges(self) -> list[Edge]:
         result: list[Edge] = []
@@ -251,6 +262,8 @@ class _ModelGraph:
                 attrs["excluded"] = True
             if link.via and link.conditional and kind != "conditional_ref":
                 attrs["conditional"] = True
+            if link.via and self.nodes[source].kind == "tile":
+                attrs["in_query"] = True
             locations = sorted(link.locations, key=lambda o: (o.file, o.start_line, o.end_line))
             result.append(
                 Edge(source, target, kind, link.ordinal, link.resolved, tuple(locations), attrs)
@@ -595,6 +608,224 @@ class _ModelGraph:
             self._node(missing_id, "unresolved", parent.name, self.id, (), origin="unresolved")
             self._link(target_id, "extends", missing_id, parent.origin, resolved=False)
 
+    # --- dashboards ---
+
+    def build_dashboards(self, models: dict[str, _ModelGraph]) -> None:
+        """Dashboards, and links to the explores and fields of ``models``."""
+        for dashboard in self.resolved.dashboards.values():
+            dashboard_id = self._id("dashboard", dashboard.name)
+            attrs: Attrs = {"extension_required": True} if dashboard.extension_required else {}
+            self._node(
+                *(dashboard_id, "dashboard", dashboard.name, self.id, dashboard.origins),
+                attrs=attrs | _title(dashboard.items),
+                definition=define_object(dashboard),
+            )
+            self._link(self.id, "includes", dashboard_id, dashboard.origins[0])
+            self._extends(dashboard, dashboard_id, "dashboard")
+            filters = {b.name or "": b for b in blocks(dashboard.items, "dashboard_filter")}
+            tiles = blocks(dashboard.items, "tile")
+            for block in (*filters.values(), *tiles):
+                self._dashboard_member(dashboard, dashboard_id, block)
+            self._combined_filters(dashboard, filters)
+            for block in filters.values():
+                self._dashboard_filter(models, dashboard_id, block, filters)
+            for tile in tiles:
+                tile_id = f"{dashboard_id}.tile:{tile.name}"
+                self._query(models, tile_id, tile.items, filters)
+                for merged in blocks(tile.items, rules.MERGED_QUERIES):
+                    queries = [q for q in merged.items if isinstance(q, ResolvedBlock)]
+                    for query in queries:
+                        self._query(models, tile_id, query.items, filters, rules.MERGED_QUERIES)
+                    self._join_fields(queries)
+
+    def _dashboard_member(
+        self, dashboard: ResolvedObject, dashboard_id: str, block: ResolvedBlock
+    ) -> None:
+        """A tile or a filter."""
+        member_id = f"{dashboard_id}.{block.key}:{block.name}"
+        inherited = all(o.owner != dashboard.name for o in block.origins)
+        for i, parent in enumerate(dashboard.parents):
+            found = blocks(self.resolved.dashboards[parent.name].items, block.key)
+            if any(other.name == block.name for other in found):
+                parent_id = self._id("dashboard", parent.name, block.key, block.name or "")
+                self._link(member_id, "extends", parent_id, parent.origin, ordinal=i)
+        is_tile = block.key == "tile"
+        self._node(
+            *(member_id, block.key, block.name or "", dashboard_id),
+            _own(block.origins, dashboard.name),
+            origin="inherited" if inherited else "defined",
+            attrs=_attrs(tuple(i for i in block.items if i.key == "type")) | _title(block.items),
+            definition=define(
+                block.items,
+                dashboard.name,
+                rules.TILE_QUERY if is_tile else rules.DASHBOARD_FILTER_VALUE,
+            ),
+        )
+
+    def _combined_filters(
+        self, dashboard: ResolvedObject, filters: dict[str, ResolvedBlock]
+    ) -> None:
+        own = [b for b in filters.values() if b.origins[-1].owner == dashboard.name]
+        if own and len(own) < len(filters):
+            message = (
+                "Looker's documentation does not say how the filters of a dashboard combine with "
+                "those of the dashboard it extends. Both are used here"
+            )
+            self._report("LKML-I003", own[0].origins[-1], message)
+
+    def _dashboard_filter(
+        self,
+        models: dict[str, _ModelGraph],
+        dashboard_id: str,
+        block: ResolvedBlock,
+        filters: dict[str, ResolvedBlock],
+    ) -> None:
+        filter_id = f"{dashboard_id}.dashboard_filter:{block.name}"
+        for item in block.items:
+            if item.key == "listens_to_filters" and isinstance(item, ResolvedList):
+                for name in item.values:
+                    reference = Reference(name, item.key, item.origins[-1])
+                    self._listen(filter_id, reference, filters)
+            elif item.key == "field" and isinstance(item, ResolvedParam) and item.value:
+                reference = Reference(item.value, "field", item.origins[-1])
+                self._query_fields(models, filter_id, block.items, [reference], "field")
+
+    def _query(
+        self,
+        models: dict[str, _ModelGraph],
+        tile_id: str,
+        items: tuple[Resolved, ...],
+        filters: dict[str, ResolvedBlock],
+        via: str = "",
+    ) -> None:
+        """A tile, or one query of a tile that merges several."""
+        own = dynamic_names(items)
+        references = [r for r in find_in_tile(items, via) if r.text not in own]
+        for item in items:
+            if item.key == "listen":
+                for pair in pairs(item):
+                    reference = Reference(pair.key, via or item.key, pair.origins[-1])
+                    self._listen(tile_id, reference, filters)
+            elif item.key in rules.UNDOCUMENTED_TILE_PARAMS and _is_filled(item):
+                self._unclear(Reference(item.key, item.key, item.origins[-1]), "in a dashboard")
+        self._query_fields(models, tile_id, items, references, via)
+
+    def _query_fields(
+        self,
+        models: dict[str, _ModelGraph],
+        source: str,
+        items: tuple[Resolved, ...],
+        references: list[Reference],
+        via: str,
+    ) -> None:
+        """Links to the explore of a query, and the fields and joins that it uses there."""
+        named = next((i for i in items if i.key == "explore"), None)
+        if not isinstance(named, ResolvedParam) or not named.value:
+            if references and not self._is_template(source):
+                self._unclear(references[0], "without an explore")
+            return
+        explore, origin = named.value, named.origins[-1]
+        model = param(items, "model") or self.model.name
+        reference = Reference(explore, via or "explore", origin)
+        if rules.CONSTANT in model + explore:
+            name = model if rules.CONSTANT in model else explore
+            message = f"'{name}' is a constant, which is not resolved, so the tile is not linked"
+            self._problem("LKML-I001", reference, message, "")
+            return
+        target = models.get(model)
+        names = target.explores.get(explore) if target else None
+        if target is None or names is None:
+            if not self._is_template(source):
+                self._no_explore(source, reference, model, is_model=target is None)
+            return
+        self._add(source, "references", target._id("explore", explore), reference)
+        used = []
+        for found in references:
+            alias, dot, name = found.text.rpartition(".")
+            if not dot or "." in alias:
+                self._unclear(found, "in a dashboard, where fields have the form view.field")
+                continue
+            answer = target._in_explore(names, alias, name, found)
+            self._answer(source, found, answer, found.text, found_in={explore})
+            used.append((alias, name))
+        if via == "field":
+            return
+        for join, conditional in target._used_joins(names, used).items():
+            join_id = target._id("explore", explore, "join", join)
+            link = Reference(join, via or "fields", origin, conditional=conditional)
+            self._add(source, link.kind, join_id, link)
+
+    def _no_explore(self, source: str, reference: Reference, model: str, *, is_model: bool) -> None:
+        what, name = ("model", model) if is_model else ("explore", reference.text)
+        target = f"{self.id}.unresolved:{what}:{name}"
+        self._node(target, "unresolved", name, self.id, (), origin="unresolved")
+        self._add(source, "references", target, reference, resolved=False)
+        if is_model:  # it can be in another project of the same Looker instance
+            message = f"Model '{model}' is not in this project, so it is not linked"
+            self._report("LKML-I001", reference.origin, message)
+        else:
+            message = f"Explore '{name}' is not in model '{model}'"
+            self._report("LKML-W001", reference.origin, message)
+
+    def _listen(self, source: str, reference: Reference, filters: dict[str, ResolvedBlock]) -> None:
+        dashboard_id = self.nodes[source].parent
+        if reference.text in filters:
+            target = f"{dashboard_id}.dashboard_filter:{reference.text}"
+            self._add(source, "references", target, reference)
+        elif not self._is_template(source):
+            self._unclear(reference, "when the dashboard has no filter with that name")
+
+    def _join_fields(self, queries: list[ResolvedBlock]) -> None:
+        """They name fields that the merged queries select, which are linked there."""
+        selected = {r.text for query in queries for r in find_in_tile(query.items)}
+        for query in queries:
+            for block in blocks(query.items, "join_fields"):
+                for entry in block.items:
+                    for item in entry.items if isinstance(entry, ResolvedBlock) else ():
+                        if isinstance(item, ResolvedParam) and item.value not in selected:
+                            reference = Reference(item.value, "join_fields", item.origins[-1])
+                            self._unclear(reference, "in join_fields, when no query selects it")
+
+    def _used_joins(self, names: ExploreNames, used: list[tuple[str, str]]) -> dict[str, bool]:
+        """The joins that a query with these fields needs, and whether only through Liquid.
+
+        A join is needed for its own fields, and for fields that ``${view.field}`` in a used field
+        or in ``sql_on`` names: DOCS/reference/param-explore-join-required-joins.
+        """
+        found: dict[str, bool] = {}
+        for with_liquid in (False, True):
+            waiting, seen = list(used), set[tuple[str, str]]()
+            while waiting:
+                alias, name = waiting.pop()
+                if (alias, name) in seen:
+                    continue
+                seen.add((alias, name))
+                references = list(self._names_in(names.view_of.get(alias, ""), name))
+                join = names.joins.get(alias) if alias != names.base else None
+                if join and (alias, "") not in seen:
+                    seen.add((alias, ""))
+                    found.setdefault(alias, with_liquid)
+                    waiting += [(j, "") for j in values(join.items, "required_joins")]
+                    references += find_references(join.items)
+                for reference in references:
+                    if reference.form is Form.LOOKML and not reference.in_sql_comment:
+                        view, _, field_name = reference.text.rpartition(".")
+                        if with_liquid or not reference.conditional:
+                            waiting.append((view or alias, field_name))
+        return found
+
+    def _names_in(self, view: str, name: str) -> list[Reference]:
+        """What the code of a field names, without what it only displays."""
+        key, fields = (view, name), self.views.get(view)
+        if key not in self.named:
+            block = None
+            if fields:
+                made = fields.generated.get(name)
+                block = fields.groups[made.group] if made else fields.written.get(name)
+            found = find_references(block.items, in_field=True) if block else ()
+            self.named[key] = [r for r in found if r.via not in rules.WITHOUT_EFFECT_ON_VALUES]
+        return self.named[key]
+
     # --- references ---
 
     def _view_level_reference(
@@ -903,7 +1134,7 @@ class _ModelGraph:
         origin = reference.origin
         self.problems[code, origin.file, origin.start_line, message].add(place)
 
-    def _report_problems(self) -> None:
+    def report_problems(self) -> None:
         for (code, file, line, message), places in self.problems.items():
             origin = Origin("", file, line, line)
             self._report(code, origin, message.replace("{places}", _some(sorted(places))))
@@ -939,6 +1170,17 @@ def _attrs(items: tuple[Resolved, ...]) -> Attrs:
         text = json.dumps(sorted(sql))
         attrs["sql_hash"] = hashlib.sha256(text.encode()).hexdigest()[:16]
     return attrs
+
+
+def _title(items: tuple[Resolved, ...]) -> Attrs:
+    title = param(items, "title")
+    return {"label": title} if title else {}
+
+
+def _is_filled(item: Resolved) -> bool:
+    if isinstance(item, ResolvedBlock):
+        return bool(item.items)
+    return bool(item.value if isinstance(item, ResolvedParam) else item.values)
 
 
 def _overrides(parent: ResolvedBlock, child: ResolvedBlock) -> list[str]:

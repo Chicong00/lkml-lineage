@@ -43,7 +43,9 @@ class ParseCache:
             data = path.read_bytes()
         except OSError:
             return parser.parse_file(path, root, name)
-        file, key = name or path.relative_to(root).as_posix(), _hash(data)
+        file = name or path.relative_to(root).as_posix()
+        # The same text means something else in a dashboard
+        key = _hash(data) + ("-dashboard" if file.endswith(parser.DASHBOARD_ENDING) else "")
         known = self.saved.get(key, self.used.get(key))
         if known is not None:
             self.used[key] = known
@@ -90,7 +92,7 @@ def _version() -> str:
     """Changes whenever the same file could be parsed or stored differently."""
     try:
         code = [Path(module).read_bytes() for module in (__file__, parser.__file__)]
-        return f"lkml {version('lkml')}, code {_hash(b''.join(code))}"
+        return f"lkml {version('lkml')}, pyyaml {version('pyyaml')}, code {_hash(b''.join(code))}"
     except (OSError, PackageNotFoundError):  # packed into one program, without separate files
         return f"lkml-graph {__version__}"
 

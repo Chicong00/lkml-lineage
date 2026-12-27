@@ -164,9 +164,9 @@ flowchart LR
 | `extends` and refinements                      | ✅   |         |
 | Derived tables and datagroups                  | ✅   |         |
 | Liquid                                         | ✅   |         |
-| LookML dashboards                              | —   | ✅       |
+| LookML dashboards                              | ✅   |         |
 | Lineage at the cursor in VS Code               | ✅   |         |
-| Changes and what they affect in VS Code        | —   | ✅       |
+| Changes and what they affect in VS Code        | ✅   |         |
 | Explores drawn as an ERD                       | —   | ✅       |
 | Tables and columns named inside SQL            | —   | Later   |
 | Looks and user-defined dashboards              | —   | —       |

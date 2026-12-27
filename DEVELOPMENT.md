@@ -55,7 +55,7 @@ The engine is in `packages/lkml-graph/src/lkml_graph/`, in the order a scan uses
 
 | Module | Does |
 |---|---|
-| `parser.py`, `cache.py` | Read one LookML file, with line numbers, and remember the result |
+| `parser.py`, `cache.py` | Read one LookML or dashboard file, with line numbers, and remember the result |
 | `manifest.py`, `deps.py`, `project.py` | Imported projects, and which files each model includes |
 | `resolve.py` | `extends` and refinements |
 | `fields.py`, `references.py`, `liquid.py` | Which fields exist, and which names the code mentions |

@@ -1,11 +1,11 @@
 /* One color for each kind of object and link: OBJECT_COLORS and LINK_COLORS in view.js */
 :root {
-  --view: #4ba0f8; --pdt: #c78be0; --explore: #e0b95a; --dimension: #8fd0e8; --measure: #f0924a;
+  --view: #4ba0f8; --pdt: #c78be0; --explore: #e0b95a; --dashboard: #e58fa8; --dimension: #8fd0e8; --measure: #f0924a;
   --input: #8cc265; --other: #9aa1ab;
   --extends: #d08bca; --derives-from: #4ec9b0; --joins: #6aaeea; --references: #9aa1ab; --contains: #e0b95a; --belongs-to: #8fd0e8;
 }
 body.vscode-light, body.vscode-high-contrast-light {
-  --view: #1666b8; --pdt: #8b3fa8; --explore: #8a6200; --dimension: #2b7489; --measure: #b04a0a;
+  --view: #1666b8; --pdt: #8b3fa8; --explore: #8a6200; --dashboard: #a8325a; --dimension: #2b7489; --measure: #b04a0a;
   --input: #3b7a1c; --other: #5f6670;
   --extends: #a03a96; --derives-from: #14786a; --joins: #2563b0; --references: #6b727c; --contains: #8a6200; --belongs-to: #2b7489;
 }
@@ -83,9 +83,10 @@ text { fill: var(--vscode-foreground); font-family: var(--vscode-font-family); f
 .hit { fill: transparent; }
 .can-open, .more, .arrow-hit { cursor: pointer; }
 .can-open:hover > .hit, .more:hover > .hit { fill: var(--vscode-list-hoverBackground); }
-.view > .mark, .view > .kind { fill: var(--view); }
-.pdt > .mark, .pdt > .kind { fill: var(--pdt); }
+.view > .kind { fill: var(--view); }
+.pdt > .kind { fill: var(--pdt); }
 .explore > .mark, .explore > .kind { fill: var(--explore); }
+.dashboard > .mark, .dashboard > .kind { fill: var(--dashboard); }
 .dimension > .mark { fill: var(--dimension); }
 .measure > .mark { fill: var(--measure); }
 .input > .mark { fill: var(--input); }

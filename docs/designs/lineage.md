@@ -13,13 +13,14 @@ The innermost object whose code contains the line of the cursor.
 - When several objects are on one line, the line does not say which is meant, so it gives the object around them.
 - In a model file, a line outside every block gives the model.
 - A view is a separate object in each model that includes it. The user chooses the model, and it stays chosen.
+- In a dashboard: the tile or filter, else the dashboard.
 - A file that no model includes has no lineage, and the panel says so.
 
 ## 2. What is shown
 | Cursor on | Shown |
 |---|---|
-| field, set, join | Fields, sets and joins, as rows in the box of their view or explore |
-| view, explore, datagroup | Boxes only. The links of fields are joined into their views and explores |
+| field, set, join, tile, dashboard filter | These, as rows in the box of their view, explore or dashboard |
+| view, explore, dashboard, datagroup | Boxes only. The links of rows are joined into their boxes |
 | model | Its explores, then what those use |
 
 - **Uses** and **used by** follow the links of the [graph](graph.md) in both directions, two steps by default and one for a model. The user can choose 0 to 3 steps, or all.
@@ -40,7 +41,8 @@ The innermost object whose code contains the line of the cursor.
 - A file that cannot be read, for example because a `}` is missing, keeps its last readable version, so that its fields do not look deleted. The panel names the file.
 - The mark of an object and its arrows have the color of their kind, never of a direction or a change. What happened to an object on this branch is written as a word. When several links are joined into one arrow, it has the color of the first of `extends`, `derives_from`, `joins`, `references`, `contains`. An arrow to something that is not found is always red.
 - The name of a field is shown before its type: when there is no room for both, the type is cut or left out. The tooltip has both.
-- A legend explains the colors and arrows that are in the current graph. The user can close it.
+- A view, PDT, explore and dashboard have no mark and are not in the legend: their title says the kind, in its color.
+- A legend explains the other colors and the arrows that are in the current graph. The user can close it.
 
 - 🔑 is a dimension with `primary_key: yes`. It is always the first row of its box. The other rows are below the rows they use.
 - Search finds objects whose name, view and kind contain every word. The best match of the name comes first, own objects before inherited ones.

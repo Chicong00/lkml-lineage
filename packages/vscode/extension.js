@@ -9,7 +9,7 @@ const { Engine, EngineError } = require('./engine');
 
 const VIEW = 'lkmlGraph.lineage';
 const GUIDE = 'https://github.com/Chicong00/LookML-Lineage-CLI/blob/main/docs/usage/install.md';
-const HINT = 'Put the cursor on a model, explore, view or field.';
+const HINT = 'Put the cursor on a model, explore, view, field or dashboard.';
 
 /** @param {vscode.ExtensionContext} context */
 function activate(context) {
@@ -342,7 +342,7 @@ class Lineage {
 /** The LookML file and line that the user is on. */
 function cursor() {
   const editor = vscode.window.activeTextEditor;
-  if (editor?.document.uri.scheme !== 'file' || !editor.document.fileName.endsWith('.lkml')) {
+  if (editor?.document.uri.scheme !== 'file' || !/\.(lkml|dashboard\.lookml)$/.test(editor.document.fileName)) {
     return null;
   }
   const line = editor.selection.active.line + 1;

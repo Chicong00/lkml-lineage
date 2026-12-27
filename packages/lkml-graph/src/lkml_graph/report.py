@@ -49,6 +49,7 @@ class Rows:
         self.affected = list(found.values())
         nodes = [c.node for c in diff.changes] + [i.node for i in diff.impacts]
         self.explores = sorted({node.name for node in nodes if node.kind == "explore"})
+        self.dashboards = sorted({node.name for node in nodes if node.kind == "dashboard"})
         self.summary = (
             f"{len(self.changed)} changed, {len(self.broken)} broken "
             f"link{'' if len(self.broken) == 1 else 's'}, "
@@ -79,8 +80,8 @@ class Labels:
         parent = self.nodes.get(node.parent or "")
         if node.kind in rules.FIELD_KINDS and parent:
             return f"{parent.name}.{node.name}"
-        if node.kind in ("set", "join") and parent:
-            return f"{node.kind} {parent.name}.{node.name}"
+        if node.kind in ("set", "join", "tile", "dashboard_filter") and parent:
+            return f"{node.kind.replace('_', ' ')} {parent.name}.{node.name}"
         return f"{'view' if node.kind == 'pdt' else node.kind} {node.name}"
 
 
@@ -135,6 +136,8 @@ def _lines(diff: Diff) -> Iterator[str]:
             yield f"  {' > '.join(row.path)}{status}  [{place(row.location)}]"
     if rows.explores:
         yield from ("", f"Explores: {', '.join(rows.explores)}")
+    if rows.dashboards:
+        yield from ("", f"Dashboards: {', '.join(rows.dashboards)}")
     # Broken links are listed above
     problems = [d for d in diff.problems if d.code != "LKML-W001"]
     if problems:

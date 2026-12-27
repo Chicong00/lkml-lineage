@@ -8,6 +8,10 @@ This wraps the ``lkml`` package, which leaves three gaps for us to fill:
   rest of the file. Here every such case becomes an ``LKML-E001`` diagnostic;
 * it does not accept Windows line endings or a byte order mark.
 
+Dashboard files are YAML. They become the same blocks and parameters, so that everything after this
+module can treat both alike: a mapping is a block, and an entry of a list that is not a plain value
+is a block or parameter with the key ``-``.
+
 Nothing in this module raises on bad input.
 """
 
@@ -17,12 +21,16 @@ import re
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
+import yaml
 from lkml import tokens, tree
 from lkml.lexer import Lexer
 from lkml.parser import Parser
 
 from lkml_graph.model import Diagnostic, Severity
+
+DASHBOARD_ENDING = ".dashboard.lookml"
 
 
 @dataclass(frozen=True)
@@ -103,8 +111,9 @@ def parse_bytes(data: bytes, file: str) -> ParsedFile:
 def parse_text(text: str, file: str) -> ParsedFile:
     """Parse LookML source. ``file`` is the project-relative path used in diagnostics."""
     text = text.replace("\r\n", "\n").replace("\r", "\n")
+    parse = _parse_dashboards if file.endswith(DASHBOARD_ENDING) else _parse_items
     try:
-        return ParsedFile(file, _parse_items(text))
+        return ParsedFile(file, parse(text))
     except _ParseError as error:
         return _failed(file, error.line, error.message)
     except RecursionError:
@@ -247,3 +256,87 @@ def _convert_pair(node: tree.PairNode) -> Param:
 def _line(token: tree.SyntaxToken) -> int:
     assert token.line_number is not None  # always set on parsed tokens
     return token.line_number
+
+
+# --- dashboards ---
+
+
+def _parse_dashboards(text: str) -> tuple[Item, ...]:
+    root = _compose(text)
+    if root is None:
+        return ()
+    if not isinstance(root, yaml.SequenceNode):
+        raise _ParseError(_start(root), "A dashboard file must be a list of '- dashboard: name'")
+    found: list[Item] = []
+    seen: set[int] = set()
+    for node in root.value:
+        block = _convert_yaml("dashboard", node, _start(node), seen)
+        name = block.param("dashboard") if isinstance(block, Block) else None
+        if not isinstance(block, Block) or name is None or not name.value:
+            raise _ParseError(_start(node), "A dashboard must have '- dashboard: name'")
+        items = tuple(part for item in block.items if item is not name for part in _members(item))
+        found.append(Block("dashboard", name.value, items, block.start_line, block.end_line))
+    return tuple(found)
+
+
+def _members(item: Item) -> Iterator[Item]:
+    """The tiles and filters of a dashboard, as blocks with the name that is written in them."""
+    kind = {"elements": "tile", "filters": "dashboard_filter"}.get(item.key)
+    if kind is None or not isinstance(item, Block):
+        yield item
+        return
+    for i, entry in enumerate(item.items, 1):
+        if isinstance(entry, Block):
+            name = entry.param("name")
+            label = name.value if name and name.value else f"#{i}"
+            yield Block(kind, label, entry.items, entry.start_line, entry.end_line)
+
+
+def _compose(text: str) -> Any:
+    """The syntax tree of YAML. It only holds text: nothing in the file is run."""
+    try:
+        return yaml.compose(text, Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
+    except yaml.YAMLError:
+        pass
+    try:  # the reader in C is not available everywhere, and it can name another line
+        return yaml.compose(text, Loader=yaml.SafeLoader)
+    except yaml.YAMLError as error:
+        mark = getattr(error, "problem_mark", None) or getattr(error, "context_mark", None)
+        problem = getattr(error, "problem", None) or "it has a character that is not allowed"
+        line = mark.line + 1 if mark else 1
+        raise _ParseError(line, f"The YAML cannot be read: {problem}") from error
+
+
+def _convert_yaml(key: str, node: Any, line: int, seen: set[int]) -> Item:
+    if isinstance(node, yaml.ScalarNode):
+        return Param(key, node.value, line, max(line, _end(node)))
+    if id(node) in seen:
+        raise _ParseError(line, "Repeating a part of the file with a YAML alias is not supported")
+    seen.add(id(node))
+    if isinstance(node, yaml.SequenceNode):
+        if all(isinstance(entry, yaml.ScalarNode) for entry in node.value):
+            values = tuple(entry.value for entry in node.value)
+            return ListParam(key, values, (), line, max([line, *map(_end, node.value)]))
+        items = [_convert_yaml("-", entry, _start(entry), seen) for entry in node.value]
+    else:
+        items = []
+        used: set[str] = set()
+        for name, value in node.value:
+            if not isinstance(name, yaml.ScalarNode):
+                raise _ParseError(_start(name), "The name of a parameter must be text")
+            if name.value in used:
+                message = f"'{name.value}' is set more than once in this block"
+                raise _ParseError(_start(name), message)
+            used.add(name.value)
+            items.append(_convert_yaml(name.value, value, _start(name), seen))
+    return Block(key, None, tuple(items), line, max([line, *(item.end_line for item in items)]))
+
+
+def _start(node: Any) -> int:
+    return int(node.start_mark.line) + 1
+
+
+def _end(node: Any) -> int:
+    # A text of several lines ends at the start of the line after it
+    mark = node.end_mark
+    return max(_start(node), int(mark.line) + (1 if mark.column else 0))

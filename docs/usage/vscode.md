@@ -1,6 +1,6 @@
 # VS Code
 
-The extension shows the lineage of the model, explore, view or field at your cursor.
+The extension shows the lineage of the model, explore, view, field or dashboard at your cursor.
 
 ## Install
 
@@ -18,8 +18,8 @@ npx @vscode/vsce package --no-dependencies
 
 ## See the lineage
 
-1. Open a `.lkml` file and click the graph button at the top right, or run **LookML Lineage: Show Lineage**.
-2. Put the cursor on a model, explore, view or field.
+1. Open a `.lkml` or `.dashboard.lookml` file and click the graph button at the top right, or run **LookML Lineage: Show Lineage**.
+2. Put the cursor on a model, explore, view, field, or a tile of a dashboard.
 
 | You see | Meaning |
 |---|---|

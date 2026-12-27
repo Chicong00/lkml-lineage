@@ -15,10 +15,9 @@ from lkml_graph import deps
 from lkml_graph.cache import ParseCache
 from lkml_graph.manifest import LOCK, MANIFEST, Dependency, Manifest, read_manifest
 from lkml_graph.model import Diagnostic, ProjectError, Severity
-from lkml_graph.parser import ListParam, Param, ParsedFile, parse_file
+from lkml_graph.parser import DASHBOARD_ENDING, ListParam, Param, ParsedFile, parse_file
 
 _MODEL_ENDING = ".model.lkml"
-_DASHBOARD_ENDING = ".dashboard.lookml"
 
 
 @dataclass(frozen=True)
@@ -130,6 +129,11 @@ class _File:
     def name(self) -> str:
         return self.source.prefix + self.path
 
+    @property
+    def is_old_format(self) -> bool:
+        """Views, explores and models in YAML, which Looker used before LookML had braces."""
+        return self.path.endswith(".lookml") and not self.path.endswith(DASHBOARD_ENDING)
+
 
 @dataclass(frozen=True)
 class _Include:
@@ -158,7 +162,7 @@ class _Loader:
         source = self._add_source("", self.root)
         files = [_File(source, path) for path in source.paths]
         for file in files:
-            if not file.path.endswith(".lookml"):
+            if not file.is_old_format:
                 self._parse(file)
         if source.manifest.readable is False:
             self._parse(_File(source, MANIFEST))
@@ -175,7 +179,7 @@ class _Loader:
 
         used = {name for model in models for name in model.files}
         for file in files:
-            if file.name not in used and not file.path.endswith(".lookml"):
+            if file.name not in used and not file.is_old_format:
                 self._report("LKML-I002", file.name, 1, "No model includes this file")
         ordered = sorted(self.diagnostics, key=lambda d: (d.file, d.line, d.code, d.message))
         return Project(
@@ -216,7 +220,8 @@ class _Loader:
         return self.includes[file.name]
 
     def _read_includes(self, file: _File) -> Iterator[_Include]:
-        if file.path.endswith(_DASHBOARD_ENDING):
+        if file.path.endswith(DASHBOARD_ENDING):
+            self._parse(file)
             return
         for item in self._parse(file).items:
             if item.key != "include":
@@ -282,7 +287,7 @@ class _Loader:
 
     def _parse(self, file: _File) -> ParsedFile:
         if file.name not in self.parsed:
-            if file.path.endswith(".lookml"):
+            if file.is_old_format:
                 message = "The old YAML format of LookML is not supported"
                 error = Diagnostic("LKML-E001", Severity.ERROR, file.name, 1, message)
                 parsed = ParsedFile(file.name, diagnostics=(error,))

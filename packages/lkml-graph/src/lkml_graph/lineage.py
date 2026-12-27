@@ -9,8 +9,10 @@ from dataclasses import dataclass
 from lkml_graph import looker_rules as rules
 from lkml_graph.graph import Edge, Graph, Node, only_displays
 
-# They are drawn as boxes. Everything else is a row in the box of its view or explore
-BOXES = {"datagroup", "explore", "model", "pdt", "table", "unresolved", "view"}
+# They are drawn as boxes. Everything else is a row in the box of its view, explore or dashboard
+BOXES = {"dashboard", "datagroup", "explore", "model", "pdt", "table", "unresolved", "view"}
+# They are counted in "+3 more" when they are not shown
+_COUNTED = rules.FIELD_KINDS | {"dashboard_filter", "tile"}
 CONTAINS = "contains"
 LIMIT = 200
 
@@ -127,7 +129,7 @@ def lineage(  # noqa: PLR0913
     others: dict[str, list[str]] = defaultdict(list)
     for node in graph.nodes:
         # A timeframe is not a row of its own: its dimension_group is
-        if node.kind in rules.FIELD_KINDS and node.origin != "generated" and node.id not in shown:
+        if node.kind in _COUNTED and node.origin != "generated" and node.id not in shown:
             box = _box(nodes, node.id)
             if box in shown or box in around:
                 others[box].append(node.id)

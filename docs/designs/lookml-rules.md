@@ -214,3 +214,33 @@ Based on Looker's pages on [set](https://docs.cloud.google.com/looker/docs/refer
 - A `datagroup` is a node of the model whose includes reach it. `datagroup_trigger`, and `persist_with` of an explore, are edges to it. `persist_with` of the model is the default for its explores, so its edge starts at the model.
 - A datagroup that is not in the model is `W001`. `persist_with` set more than once for one model is **[OPEN]**: all are linked, with `I003`.
 - Not linked yet: fields named in `test`.
+
+## 11. Dashboards
+Based on Looker's pages on [dashboards](https://docs.cloud.google.com/looker/docs/reference/param-lookml-dashboard), [tiles](https://docs.cloud.google.com/looker/docs/reference/param-lookml-dashboard-element) and [building dashboards](https://docs.cloud.google.com/looker/docs/building-lookml-dashboards), read 2026-12-27.
+
+**Reading the file**
+- A `.dashboard.lookml` file is YAML, with a list of `- dashboard: name`. It is read with PyYAML, which only returns its text and line numbers. Nothing in the file is run.
+- A file that is not valid YAML, sets a parameter twice in one block, or repeats a part with a YAML alias (`*name`) is `E001`.
+- Views, explores and models in the old YAML format are still not supported (`E001`).
+- A dashboard belongs to every model that includes it, and [must be included](https://docs.cloud.google.com/looker/docs/building-lookml-dashboards) in one. Otherwise its file is `I002`.
+
+**Links of a tile**
+- To its `explore`. Without `model`, that is the model the dashboard is in. A tile can use an explore of another model of the project. A model that is not in the project is `I001`.
+- To the fields in `fields`, `dimensions`, `measures`, `pivots`, `fill_fields`, `subtotals`, `hidden_fields`, `sorts`, `filters`, `listen` and `filter_expression`. A field is named `view.field`, and the view has the name it has in the explore. A missing field or explore is `W001`.
+- To the fields in `dynamic_fields`: `based_on`, `args`, `filters` and [expressions](https://docs.cloud.google.com/looker/docs/creating-looker-expressions), where `:total` and `:row_total` can follow a field. The names these entries define can be used in the rest of the tile, and are not linked.
+- To the dashboard filters in `listen`, written as `filter name: view.field`.
+- To the joins that the query needs: those of its fields, and those that `${view.field}` names in the code of these fields or in `sql_on`. With this syntax Looker needs no [`required_joins`](https://docs.cloud.google.com/looker/docs/reference/param-explore-join-required-joins). Joins in `required_joins` are followed too.
+- Each query in `merged_queries` has an explore, fields and `listen` of its own.
+
+**Links of a dashboard filter:** to its `explore` and `field`, and to the filters in `listens_to_filters`. They choose what the filter suggests, so they cannot change a value.
+
+**`extends`** works as in §3: tiles of the parent are [included](https://docs.cloud.google.com/looker/docs/reusing-code-with-extends).
+
+**The documentation does not say**, so it is `I003`:
+- how filters of parent and child combine, and how a tile combines with one of the same name in the parent. Both are used here, and the child wins;
+- a field without a view that is not in `dynamic_fields`;
+- a tile that names fields but no explore, or listens to a filter that the dashboard does not have;
+- a field in `join_fields` that none of the merged queries selects;
+- `hidden_pivots`, when it is not empty.
+
+`@{constant}` in `model` or `explore` is not resolved yet, and is `I001`.

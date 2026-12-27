@@ -211,7 +211,7 @@ class _Comparison:
 
     def _parents(self, node: Node, side: _Side) -> Iterator[str]:
         """The same object in the views or explores that its own one extends. The last one wins."""
-        is_member = node.kind not in _VIEWS | {"explore"}
+        is_member = node.kind not in _VIEWS | {"explore", "dashboard"}
         container = node.parent if is_member and node.parent else node.id
         rest = node.id.removeprefix(container)
         extended = [e for e in side.needs[container] if e.kind == "extends" and e.resolved]
@@ -389,6 +389,11 @@ class _Comparison:
                 return level
             # Looker only uses a join when a query needs it. An inherited value is compared itself
             return _weakest(level, CONDITIONAL) if target and target.kind == "join" else None
+        if source.kind == "tile" and target and target.kind == "explore" and level != BROKEN:
+            # A tile is linked to the joins it uses, so the others do not matter to it
+            is_from_join = self.why.get(target.id, ("", ""))[1] == "joins"
+            if is_from_join and self.severity.get(target.id) == CONDITIONAL:
+                return None
         via = set(edge.attrs.get("via", ()))
         # The fields that read a column are linked themselves
         is_column = via == {"column"} and source.kind in _VIEWS and level != BROKEN
@@ -420,9 +425,9 @@ class _Comparison:
                 yield Arrow(source, target, found[source, target])
 
     def _expose(self) -> None:
-        """Views and explores that contain something changed or affected."""
+        """Views, explores and dashboards that contain something changed or affected."""
         self._spread(RELATED)
-        for kinds in (_VIEWS | {"join", "explore"}, {"explore"}):
+        for kinds in (_VIEWS | {"join", "explore", "dashboard"}, {"explore"}):
             for node_id in sorted(self.changes.keys() | self.severity.keys()):
                 node = self.head.nodes.get(node_id) or self.base.nodes[node_id]
                 users = [node.parent] if node.parent else []

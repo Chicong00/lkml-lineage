@@ -45,7 +45,7 @@ term       := [ancestors] node [descendants] | "not" term
 ancestors  := (INT)? "+"                 # "+x"  all upstream, "2+x" 2 levels
 descendants:= "+" (INT)?                 # "x+"  all downstream, "x+2" 2 levels
 node       := kind ":" ref | "tag:" ... (reserved) | "path:" glob | "@" node   # "@" = node + all its ancestors' descendants (reserved)
-kind       := model | explore | view | pdt | dimension | dimension_group | measure | parameter | filter | table | dashboard
+kind       := model | explore | view | pdt | dimension | dimension_group | measure | parameter | filter | table | dashboard | tile | dashboard_filter
 ref        := ident ("." ident)*         # see below
 ```
 Examples:

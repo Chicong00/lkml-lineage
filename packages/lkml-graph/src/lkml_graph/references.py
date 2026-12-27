@@ -18,6 +18,7 @@ _STRING_OR_COMMENT = re.compile(
 )
 # ${TABLE}.column, where the column can be quoted
 _COLUMN = re.compile(r"\$\{TABLE\}\s*\.\s*[\"`\[]?(\w+)")
+_FIELD = re.compile(r"\w+\.\w+")
 # A name on its own: not a function, and not a part of another name
 _WORD = re.compile(r"(?<![\w.$])[A-Za-z_]\w*(?![\w.])(?!\s*\()")
 
@@ -204,3 +205,73 @@ def find_in_sql(item: ResolvedParam) -> Iterator[Reference]:
 
 def _inside(position: int, spans: list[tuple[int, int]]) -> bool:
     return any(start <= position < end for start, end in spans)
+
+
+# --- dashboards ---
+
+
+def find_in_tile(items: tuple[Resolved, ...], via: str = "") -> Iterator[Reference]:
+    """The fields that a tile, or one of its merged queries, names. ``via`` is what it is in."""
+    for item in items:
+        origin, name = item.origins[-1], via or item.key
+        if item.key in rules.TILE_FIELD_LISTS:
+            yield from (Reference(value, name, origin) for value in _texts(item))
+        elif item.key == "sorts":  # "view.field desc 0"
+            words = [value.split() for value in _texts(item)]
+            yield from (Reference(found[0], name, origin) for found in words if found)
+        elif item.key == "filters":
+            yield from (Reference(p.key, name, p.origins[-1]) for p in pairs(item))
+        elif item.key == "listen":  # the name of the dashboard filter is before the field
+            yield from (Reference(p.value, name, p.origins[-1]) for p in pairs(item))
+        elif item.key in rules.TILE_EXPRESSIONS and isinstance(item, ResolvedParam):
+            for match in _REFERENCE.finditer(item.value):
+                text = match[1].strip()
+                for ending in rules.TOTALS:
+                    text = text.removesuffix(ending)
+                yield Reference(text, name, origin)
+        elif item.key == rules.DYNAMIC_FIELDS and isinstance(item, ResolvedBlock):
+            for field in item.items:
+                if isinstance(field, ResolvedBlock):
+                    yield from _in_dynamic_field(field, name)
+
+
+def _in_dynamic_field(field: ResolvedBlock, via: str) -> Iterator[Reference]:
+    yield from find_in_tile(field.items, via)
+    for item in field.items:
+        if item.key == "based_on" and isinstance(item, ResolvedParam) and item.value:
+            yield Reference(item.value, via, item.origins[-1])
+        elif item.key == "args":
+            # The others are labels and sizes of the groups
+            entries = item.items if isinstance(item, ResolvedBlock) else (item,)
+            for entry in entries:
+                for value in () if isinstance(entry, ResolvedBlock) else _texts(entry):
+                    if _FIELD.fullmatch(value):
+                        yield Reference(value, via, entry.origins[-1])
+
+
+def dynamic_names(items: tuple[Resolved, ...]) -> set[str]:
+    """The names of the custom fields and table calculations of a tile."""
+    return {
+        name.value
+        for item in items
+        if item.key == rules.DYNAMIC_FIELDS and isinstance(item, ResolvedBlock)
+        for field in item.items
+        if isinstance(field, ResolvedBlock)
+        for name in field.items
+        if name.key in rules.DYNAMIC_FIELD_KINDS and isinstance(name, ResolvedParam)
+    }
+
+
+def pairs(item: Resolved) -> Iterator[ResolvedParam]:
+    """The ``name: value`` lines of a block in a dashboard."""
+    for entry in item.items if isinstance(item, ResolvedBlock) else ():
+        if isinstance(entry, ResolvedParam):
+            yield entry
+        elif isinstance(entry, ResolvedList):  # a value that is a list
+            yield ResolvedParam(entry.key, "", entry.origins)
+
+
+def _texts(item: Resolved) -> tuple[str, ...]:
+    if isinstance(item, ResolvedParam):
+        return (item.value,) if item.value else ()
+    return item.values if isinstance(item, ResolvedList) else ()
