@@ -67,6 +67,38 @@ Your files and branches are never changed. If your branch started from another b
 
 To add the result to a pull request, see [pull requests](pull-requests.md).
 
+## See what an object uses
+
+Without a change, ask for one object. This is the [lineage in VS Code](vscode.md) as text:
+
+```sh
+lkml-graph show orders.total_revenue
+```
+
+```
+measure orders.total_revenue (sum)  [orders.view.lkml:4]
+
+Uses:
+  orders.amount  [orders.view.lkml:3]
+
+Used by:
+  customer_facts.lifetime_value  [customer_facts.view.lkml:9]
+  view customer_facts  [customer_facts.view.lkml:1]
+
+Explores: orders
+```
+
+An object below another one is found through it. Use the names that `diff` prints. If a name fits several objects, they are listed: add the kind (`explore orders`) or the model (`--model sales`).
+
+`--depth 1` shows only direct links. `--format json` writes the same for scripts.
+
+**AI agents:** to let Copilot, Claude Code or Cursor use it, add this to the instructions of your LookML project, such as `AGENTS.md`:
+
+```text
+Before you change or review LookML, run `lkml-graph show <view>.<field>` to see what uses it.
+After a change, run `lkml-graph diff --base main` to see what it breaks and affects.
+```
+
 ## Imported projects
 
 If your `manifest.lkml` imports other projects, download them once, and again when their version changes:
@@ -92,5 +124,5 @@ lkml-graph deps --local shared_project=../shared_project
   | Mac, Linux | `~/.cache/lkml-graph` |
 
 - You can delete the folder at any time. Afterwards, run `deps` again if you import projects.
-- `--no-cache` runs `scan` or `diff` without reading or writing it.
+- `--no-cache` runs `scan`, `diff` or `show` without reading or writing it.
 - `lineage.md` contains names, files and lines, but no SQL.

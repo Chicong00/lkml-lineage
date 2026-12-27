@@ -64,19 +64,20 @@ class Labels:
         self.nodes = nodes
         places: dict[str, set[Origin | None]] = defaultdict(set)
         for node in nodes.values():
-            places[self._short(node)].add(next(iter(node.locations), None))
+            places[self.short(node)].add(next(iter(node.locations), None))
         self.ambiguous = {name for name, found in places.items() if len(found) > 1}
 
     def __call__(self, node_id: str) -> str:
         node = self.nodes[node_id]
-        name = self._short(node)
+        name = self.short(node)
         if name not in self.ambiguous:
             return name
         while node.parent:
             node = self.nodes[node.parent]
         return f"{name} (model {node.name})"
 
-    def _short(self, node: Node) -> str:
+    def short(self, node: Node) -> str:
+        """The name without the model."""
         parent = self.nodes.get(node.parent or "")
         if node.kind in rules.FIELD_KINDS and parent:
             return f"{parent.name}.{node.name}"

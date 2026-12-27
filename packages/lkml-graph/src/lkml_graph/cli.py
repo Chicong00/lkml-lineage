@@ -16,6 +16,7 @@ from lkml_graph.diff import RELATED, Diff, compare
 from lkml_graph.diff import to_json as diff_to_json
 from lkml_graph.git import Repository
 from lkml_graph.graph import Graph, build_graph, to_json
+from lkml_graph.lineage import lineage
 from lkml_graph.markdown import Links, to_markdown
 from lkml_graph.model import ProjectError, Severity
 from lkml_graph.project import (
@@ -25,10 +26,14 @@ from lkml_graph.project import (
 )
 from lkml_graph.report import to_text
 from lkml_graph.serve import serve
+from lkml_graph.show import UnclearNameError, find
+from lkml_graph.show import to_json as show_to_json
+from lkml_graph.show import to_text as show_to_text
 from lkml_graph.versions import load_both, unreadable
 
 EXIT_OK = 0
 EXIT_DIFF = 1
+EXIT_USAGE = 2
 EXIT_PROJECT_ERROR = 3
 EXIT_STRICT = 4
 
@@ -87,6 +92,29 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-cache", action="store_true", help="read every file again, and do not store anything"
     )
 
+    show_parser = commands.add_parser(
+        "show",
+        help="list what an object uses and what uses it",
+        description="List what a model, explore, view, field or dashboard uses, and what uses it.",
+    )
+    show_parser.add_argument(
+        "name",
+        nargs="+",
+        metavar="NAME",
+        help="the object, like orders.amount, view orders or explore orders",
+    )
+    show_parser.add_argument("-p", "--project", type=Path, metavar="DIR", help="project folder")
+    show_parser.add_argument(
+        "-m", "--model", metavar="MODEL", help="the model, when several have an object of this name"
+    )
+    show_parser.add_argument(
+        "--depth", type=_positive, metavar="N", help="follow at most N links from the object"
+    )
+    show_parser.add_argument("--format", choices=("text", "json"), default="text")
+    show_parser.add_argument(
+        "--no-cache", action="store_true", help="read every file again, and do not store anything"
+    )
+
     serve_parser = commands.add_parser(
         "serve",
         help="answer questions of an editor",
@@ -129,15 +157,23 @@ def main(argv: Sequence[str] | None = None) -> int:
         serve(sys.stdin.buffer, sys.stdout.buffer)
         return EXIT_OK
     try:
-        root = args.project or find_project(Path.cwd())
-        if args.command == "scan":
-            return _run_scan(root, args.out, args.strict, use_cache=not args.no_cache)
-        if args.command == "diff":
-            return _run_diff(root, args)
-        return _run_deps(root, args.local)
+        return _run(args.project or find_project(Path.cwd()), args)
+    except UnclearNameError as error:
+        _log(f"error: {error}")
+        return EXIT_USAGE
     except ProjectError as error:
         _log(f"error: {error}")
         return EXIT_PROJECT_ERROR
+
+
+def _run(root: Path, args: argparse.Namespace) -> int:
+    if args.command == "scan":
+        return _run_scan(root, args.out, args.strict, use_cache=not args.no_cache)
+    if args.command == "diff":
+        return _run_diff(root, args)
+    if args.command == "show":
+        return _run_show(root, args)
+    return _run_deps(root, args.local)
 
 
 def _run_scan(root: Path, out: str | None, strict: bool, *, use_cache: bool) -> int:
@@ -200,6 +236,27 @@ def _run_diff(root: Path, args: argparse.Namespace) -> int:
     else:
         print(to_text(diff, notes), end="")
     return EXIT_DIFF if _fails(diff, args.fail_on) else EXIT_OK
+
+
+def _run_show(root: Path, args: argparse.Namespace) -> int:
+    _log(f"Project: {root}")
+    cache = None if args.no_cache else ParseCache(root)
+    project = load_project(root, cache)
+    if cache and (reason := cache.save()):
+        _log(f"warning: the cache was not saved ({reason}). The next run will not be faster")
+    if not project.files:
+        raise ProjectError(f"No LookML files found in {root}")
+    for file in sorted(unreadable(project)):
+        _log(f"warning: INCOMPLETE: {file} cannot be read, so what is in it is missing here.")
+    graph = build_graph(project)
+    node = find(graph, " ".join(args.name), args.model)
+    if args.format == "json":
+        found = lineage(graph, node.id, args.depth, args.depth, limit=len(graph.nodes))
+        _write("-", show_to_json(graph, found))
+    else:
+        found = lineage(graph, node.id, args.depth, args.depth)
+        print(show_to_text(graph, found), end="")
+    return EXIT_OK
 
 
 def _fails(diff: Diff, level: str) -> bool:

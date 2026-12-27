@@ -47,7 +47,8 @@ class Arrow:
 @dataclass(frozen=True)
 class Lineage:
     """``explores`` are those that use the view of a field. ``total`` counts what was found, which
-    is more than what is shown when the limit was reached."""
+    is more than what is shown when the limit was reached. ``uses`` and ``used_by`` have, for each
+    object that was found, the one before it on the shortest way from the focus."""
 
     focus: Node
     level: str  # "fields", or "objects": links of fields are joined into their views
@@ -55,6 +56,8 @@ class Lineage:
     arrows: tuple[Arrow, ...]
     explores: tuple[str, ...]
     total: int
+    uses: dict[str, str]
+    used_by: dict[str, str]
 
 
 def nodes_at(graph: Graph, file: str, line: int) -> list[Node]:
@@ -121,8 +124,8 @@ def lineage(  # noqa: PLR0913
     uses = _walk(node_id, arrows, nodes, up, fields, forward=True)
     used_by = _walk(node_id, arrows, nodes, down, fields, forward=False)
 
-    distance = dict(uses)
-    for key, steps in used_by.items():
+    distance = {key: steps for key, (steps, _) in uses.items()}
+    for key, (steps, _) in used_by.items():
         distance[key] = min(steps, distance.get(key, steps))
     shown = set(sorted(distance, key=lambda key: (distance[key], key))[:limit]) | {node_id}
     around = {_box(nodes, key) for key in shown} - shown
@@ -149,6 +152,8 @@ def lineage(  # noqa: PLR0913
         tuple(a for a in arrows if a.source in shown and a.target in shown),
         tuple(sorted(explores)),
         len(distance),
+        {key: before for key, (_, before) in uses.items()},
+        {key: before for key, (_, before) in used_by.items()},
     )
 
 
@@ -194,15 +199,15 @@ def _walk(  # noqa: PLR0913
     fields: bool,
     *,
     forward: bool,
-) -> dict[str, int]:
-    """The distance of every node that is reached, without the start."""
+) -> dict[str, tuple[int, str]]:
+    """For every node that is reached, how far it is and the node before it. Without the start."""
     following: dict[str, list[tuple[str, bool]]] = defaultdict(list)
     for arrow in arrows:
         here, there = (arrow.source, arrow.target) if forward else (arrow.target, arrow.source)
         # A field does not need everything that its view needs, so its lineage ends at a box
         ends = arrow.only_displays or (fields and _ends_at(nodes[there]))
         following[here].append((there, ends))
-    reached, displayed = {start: 0}, dict[str, int]()
+    reached, displayed = {start: (0, "")}, dict[str, tuple[int, str]]()
     current, steps = [start], 0
     while current and (depth is None or steps < depth):
         steps += 1
@@ -210,9 +215,9 @@ def _walk(  # noqa: PLR0913
         for here in current:
             for there, ends in following[here]:
                 if ends:
-                    displayed.setdefault(there, steps)
+                    displayed.setdefault(there, (steps, here))
                 elif there not in reached:
-                    reached[there] = steps
+                    reached[there] = (steps, here)
                     found.append(there)
         current = found
     del reached[start]

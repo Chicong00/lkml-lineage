@@ -1,6 +1,6 @@
 # Commands
 
-*`scan`, `diff`, `deps`, `serve` and the scan cache are built. `select`, `export`, `doctor` and the selectors are being designed.*
+*`scan`, `diff`, `show`, `deps`, `serve` and the scan cache are built. `select`, `export`, `doctor` and the selectors are being designed.*
 
 The command line and its exit codes. All commands accept `--project <dir>` (default: nearest ancestor containing `manifest.lkml`, else the git repository, else cwd).
 
@@ -32,6 +32,12 @@ The command line and its exit codes. All commands accept `--project <dir>` (defa
 **`lkml-graph export --format json|mermaid [--select <selector>] [--direction LR|TB] [--collapse view|field]`** — serialized graph or subgraph. Mermaid output is deterministic (sorted nodes/edges, no layout hints).
 
 **`lkml-graph diff --base <ref> --head <ref> [--format json|markdown|text] [--out FILE] [--depth N] [--fail-on none|broken|impacted|changed]`** — Git impact diff (v0.3). `--format markdown` writes a summary with a graph, to paste into a pull request ([diff](diff.md) §5). The base is the merge base of the two refs. `--head` defaults to the working tree (`WORKTREE`), or to `HEAD` with `--format markdown`. Commits are read with `git cat-file` into a temporary folder; the user's working tree, index and branches are never touched. `--fail-on impacted` also fails for broken links, and `changed` for any change.
+
+**`lkml-graph show NAME [--model MODEL] [--depth N] [--format text|json]`**: what one object uses and what uses it, by the rules of the [lineage](lineage.md) §2. For people without VS Code, and for AI agents.
+- `NAME` is a name as `diff` prints it (`orders.amount`, `explore orders`, `tile sales.top_brands`), or an [id](graph.md#5-deterministic-ids). The kind can be left out when only one object fits.
+- When several objects fit, for example in two models, or none, nothing is chosen: they, or similar names, are listed, and the exit code is 2.
+- Every link is followed, unless `--depth` limits it. The text lists each object once, below the one it was found through, with its place in the code. A link that is not a plain reference is named. At most 200 objects are listed, the nearest first, and it says how many there are.
+- `--format json` has all objects, each with the one it was found `through`, and all links between them.
 
 **`lkml-graph serve --stdio`**: answer the questions of an editor until its input is closed ([lineage](lineage.md) §4). The VS Code extension starts it by itself.
 

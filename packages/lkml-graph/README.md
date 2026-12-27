@@ -10,6 +10,7 @@ uv tool install "git+https://github.com/Chicong00/LookML-Lineage-CLI#subdirector
 |---|---|
 | `lkml-graph scan` | Lists problems, such as broken links, and writes the lineage graph as JSON |
 | `lkml-graph diff --base main` | Lists what your changes affect, also as text for a pull request |
+| `lkml-graph show orders.amount` | Lists what an object uses and what uses it |
 | `lkml-graph deps` | Downloads the projects that `manifest.lkml` imports |
 
 It reads local files and needs no access to Looker. This is an early version.

@@ -29,7 +29,7 @@ You get **the text changes from Git** and **the dependencies from lkml-graph**.
 ## Key features
 
 - **Impact of a change**: compare your work with `main` and see every changed, broken and affected object, with the path between them. Saving your files is enough: you don't need to commit or push.
-- **Lineage at your cursor**: in [VS Code](docs/usage/vscode.md), see what a model, explore, view or field uses and what uses it, also when nothing changed.
+- **Lineage at your cursor**: in [VS Code](docs/usage/vscode.md), see what a model, explore, view, field or dashboard uses and what uses it, also when nothing changed. Without VS Code, `lkml-graph show orders.amount` lists it.
 - **Ready for pull requests**: one command writes a graph and tables as text. Paste it into a pull request, and GitHub shows the graph as a picture.
 - **Readable by AI reviewers**: the same text contains every name, file and line, so Copilot and other agents can use it.
 - **Lineage as code**: the whole graph is one JSON file with a documented [format](docs/designs/graph.md).
