@@ -5,16 +5,16 @@ The extension shows the lineage of the model, explore, view or field at your cur
 ## Install
 
 1. [Install lkml-graph](install.md).
-2. The extension is not in the Marketplace yet. To try it, clone the repo and start VS Code with it:
+2. The extension is not in the Marketplace yet. Build its `.vsix` file, which needs [Node.js](https://nodejs.org/) 22 or newer:
 
 ```sh
 git clone https://github.com/Chicong00/LookML-Lineage-CLI
-code --extensionDevelopmentPath="$PWD/LookML-Lineage-CLI/packages/vscode" <folder of your LookML project>
+cd LookML-Lineage-CLI/packages/vscode
+npx @vscode/vsce package --no-dependencies
 ```
 
-The first path is the folder of the extension, the second your LookML project. You can run it from any folder if both are full paths.
-
-3. If your project imports other projects, run `lkml-graph deps` once in its folder: see [imported projects](commands.md#imported-projects).
+3. In VS Code or Cursor, run **Extensions: Install from VSIX...** from the Command Palette and choose `lkml-graph-0.1.0.vsix`. The file is all another person needs for this step.
+4. If your project imports other projects, run `lkml-graph deps` once in its folder: see [imported projects](commands.md#imported-projects).
 
 ## See the lineage
 

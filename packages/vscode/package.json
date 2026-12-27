@@ -15,6 +15,7 @@
   "categories": ["Visualization"],
   "keywords": ["lookml", "looker", "lineage"],
   "main": "./extension.js",
+  "files": ["extension.js", "engine.js", "media", "README.md", "LICENSE"],
   "activationEvents": [],
   "capabilities": {
     "untrustedWorkspaces": {

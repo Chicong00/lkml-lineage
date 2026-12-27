@@ -21,13 +21,19 @@ On macOS, `No module named 'lkml_graph'` can mean that the files in `.venv` are 
 uv run lkml-graph scan --project <folder of a LookML project>
 ```
 
-The VS Code extension needs no installation or build. Start VS Code with it:
+To try the VS Code extension while you work on it, start VS Code with it. No build is needed:
 
 ```sh
 code --extensionDevelopmentPath="$PWD/packages/vscode" <folder of a LookML project>
 ```
 
 It uses the installed `lkml-graph`. To use your own version, put the path that `uv run which lkml-graph` prints (Windows: `uv run where lkml-graph`) in the setting `lkmlGraph.enginePath`. After a change, run **Developer: Reload Window**.
+
+To build the file that people install, run this in `packages/vscode` with [Node.js](https://nodejs.org/). `files` in `package.json` says what goes into it:
+
+```sh
+npx @vscode/vsce package --no-dependencies
+```
 
 ## Checks
 
