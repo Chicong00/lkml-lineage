@@ -71,13 +71,14 @@ function columns(boxes, links) {
   return column;
 }
 
-/** The rows of one box, so that a row is below the rows it uses.
- * @param {string[]} rows @param {Link[]} links between rows */
-function orderRows(rows, links) {
+/** The rows of one box: primary keys on top, then each row below the rows it uses.
+ * @param {string[]} rows @param {Link[]} links between rows @param {(id: string) => boolean} isKey */
+function orderRows(rows, links, isKey) {
   const inside = new Set(rows);
   const own = links.filter((l) => inside.has(l.from) && inside.has(l.to) && l.from !== l.to);
   const level = columns(rows.map((id) => ({ id })), own);
-  return [...rows].sort((a, b) => (level.get(a) ?? 0) - (level.get(b) ?? 0));
+  const place = (/** @type {string} */ id) => (isKey(id) ? -1 : level.get(id) ?? 0);
+  return [...rows].sort((a, b) => place(a) - place(b));
 }
 
 /** Moves boxes next to the ones they are linked to, so that fewer lines cross.

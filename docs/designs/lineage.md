@@ -42,7 +42,7 @@ The innermost object whose code contains the line of the cursor.
 - The name of a field is shown before its type: when there is no room for both, the type is cut or left out. The tooltip has both.
 - A legend explains the colors and arrows that are in the current graph. The user can close it.
 
-- 🔑 is a dimension with `primary_key: yes`.
+- 🔑 is a dimension with `primary_key: yes`. It is always the first row of its box. The other rows are below the rows they use.
 - Search finds objects whose name, view and kind contain every word. The best match of the name comes first, own objects before inherited ones.
 
 ### Changes

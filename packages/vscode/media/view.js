@@ -346,7 +346,7 @@ function drawGraph() {
   const links = arrows.map((a) => ({ from: a.target, to: a.source }));
   for (const box of boxes) {
     // @ts-ignore
-    box.rows = orderRows(box.rows, links);
+    box.rows = orderRows(box.rows, links, (id) => byId.get(id).primary_key);
     const { hidden } = shown.found ? { hidden: 0 } : box.node;
     if (shown.opened.includes(box.id)) box.more = 'show less ▾';
     else if (hidden) box.more = box.rows.length ? `+${hidden} more ▸` : `${hidden} ${hidden === 1 ? 'field' : 'fields'} ▸`;
