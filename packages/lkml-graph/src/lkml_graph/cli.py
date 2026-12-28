@@ -1,4 +1,4 @@
-"""Command line entry point (docs/designs/commands.md)."""
+"""Command line entry point."""
 
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ EXIT_STRICT = 4
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="lkml-graph",
-        description="Lineage, ERD and impact analysis for LookML.",
+        description="Lineage and impact analysis for LookML.",
     )
     parser.add_argument("--version", action="version", version=f"lkml-graph {__version__}")
     commands = parser.add_subparsers(dest="command", metavar="COMMAND")
@@ -144,7 +144,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run the CLI and return the process exit code (see docs/designs/commands.md)."""
+    """Run the CLI and return the process exit code."""
     parser = build_parser()
     args = parser.parse_args(argv)
     if isinstance(sys.stdout, io.TextIOWrapper):
@@ -325,6 +325,6 @@ def _name_and_path(value: str) -> tuple[str, Path]:
 
 
 def _log(message: str) -> None:
-    # stdout is for data only (docs/designs/commands.md)
+    # stdout is for data only
     # One line: a name in the message cannot start another one
     print(printable(message), file=sys.stderr)

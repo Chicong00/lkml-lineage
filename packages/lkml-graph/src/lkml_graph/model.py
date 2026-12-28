@@ -25,7 +25,7 @@ class Severity(str, Enum):
 
 @dataclass(frozen=True)
 class Diagnostic:
-    """A problem found in the project. Codes are listed in docs/designs/lookml-rules.md."""
+    """A problem found in the project. Codes are listed in docs/reference/lookml-rules.md."""
 
     code: str
     severity: Severity
@@ -35,4 +35,4 @@ class Diagnostic:
 
 
 class ProjectError(Exception):
-    """The project cannot be loaded at all. The CLI exits with code 3 (docs/designs/commands.md)."""
+    """The project cannot be loaded at all. The CLI exits with code 3."""

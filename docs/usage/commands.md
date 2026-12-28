@@ -23,9 +23,9 @@ Problems: 1 (1 warning)
 | `LKML-W` | Warning, such as a link to a field that does not exist |
 | `LKML-I` | Information, such as code that Looker's documentation does not explain, or a file that no model includes |
 
-All codes are in the [LookML rules](../designs/lookml-rules.md#0-global-rule-never-crash).
+All codes are in the [LookML rules](../reference/lookml-rules.md#problem-codes).
 
-`lkml-graph scan --out graph.json` also writes the whole [graph](../designs/graph.md) as JSON, for scripts and AI agents.
+`lkml-graph scan --out graph.json` also writes the whole [graph](../reference/graph.md) as JSON, for scripts and AI agents. `--out -` writes only the JSON, to standard output. `--strict` makes `scan` fail when there is an error.
 
 ## See what your change affects
 
@@ -65,7 +65,26 @@ Explores: customer_facts, orders
 
 Your files and branches are never changed. If your branch started from another branch, use its name instead of `main`.
 
+| Option | What it does |
+|---|---|
+| `--head REF` | Compares a branch or commit instead of the files on your disk |
+| `--format text\|json\|markdown` | `markdown` is for a [pull request](pull-requests.md) and compares commits only |
+| `--out FILE` | Writes the result to a file |
+| `--depth N` | Follows at most N links from a change |
+| `--fail-on broken\|impacted\|changed` | Exits with code 1, for [CI](#exit-codes). `broken`: broken links. `impacted`: also affected objects. `changed`: any change. The default, `none`, never fails |
+
 To add the result to a pull request, see [pull requests](pull-requests.md).
+
+## How changes are worked out
+
+- Both versions are read in full and compared. An object is **modified** when its links change, or a parameter that decides its value, such as `sql`, `type`, the `filters` of a measure or the `relationship` of a join. Moving a file, or editing only spaces and comments in SQL, is not a change.
+- A change is passed on to everything that uses the object. It stops where a view that `extends` another one overrides the changed parameter, unless it uses `${EXTENDED}`.
+- A link that is only used for display, drilling or caching, such as `drill_fields`, does not pass a change on.
+- A changed join makes its explore `conditional`, because Looker only uses a join when a query needs it. With `always_join` it is `affected`.
+- A dashboard tile is modified when its query changes, and a dashboard filter when its `default_value` changes. How they look is not compared.
+- A link that was already broken before your change is not reported again.
+- A file that cannot be read is named and the result is marked as incomplete.
+- Files that Git ignores do not count. Looks and user-defined dashboards are not included, because they are not in the code.
 
 ## See what an object uses
 
@@ -115,6 +134,27 @@ It uses your own Git access and the versions in `manifest_lock.lkml`. A `local_d
 lkml-graph deps --local shared_project=../shared_project
 ```
 
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Success |
+| 1 | `diff --fail-on` found what it was asked to fail on |
+| 2 | Wrong options, or a `show` name that fits no object or several |
+| 3 | The project cannot be read: no LookML files, or a branch that Git does not know |
+| 4 | `scan --strict` found errors. Warnings alone never fail |
+
+`--project FOLDER` (or `-p`) works with every command that reads a project. Without it, the project is the nearest folder above you with a `manifest.lkml`, else the Git repository, else the current folder. Results go to standard output, and messages to standard error.
+
+## LookML you did not write
+
+Names and paths come from the project, so lkml-graph treats them as untrusted:
+
+- Control characters, including marks that change the direction of text, are shown as escapes such as `\x1b` in text and Markdown. JSON has them as they are.
+- A file that is a link to somewhere outside its project is not read, and gets `LKML-E001`.
+- `diff` refuses a commit with a `\` in the path of a LookML file.
+- Git is run without `core.fsmonitor`, which a repository's configuration can set to any program.
+
 ## Your data
 
 - Nothing is sent anywhere. Only `lkml-graph deps` uses the network, to download the projects you import.
@@ -125,6 +165,7 @@ lkml-graph deps --local shared_project=../shared_project
   | Windows | `%LOCALAPPDATA%\lkml-graph\cache` |
   | Mac, Linux | `~/.cache/lkml-graph` |
 
+- `LKML_GRAPH_CACHE_DIR` moves the cache to another folder.
 - You can delete the folder at any time. Afterwards, run `deps` again if you import projects.
 - `--no-cache` runs `scan`, `diff` or `show` without reading or writing it.
 - `lineage.md` contains names, files and lines, but no SQL.

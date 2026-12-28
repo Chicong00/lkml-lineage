@@ -1,4 +1,4 @@
-"""Write a comparison as Markdown for a GitHub pull request (docs/designs/diff.md section 5).
+"""Write a comparison as Markdown for a GitHub pull request.
 
 People see the graph, and AI reviewers read the same names, files and lines as text.
 """

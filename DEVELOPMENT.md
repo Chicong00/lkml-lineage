@@ -1,57 +1,39 @@
 # Developing lkml-graph
 
-For working on lkml-graph itself. How it's designed is in [docs/designs](docs/README.md#designs); start with the [graph](docs/designs/graph.md).
+## Set up
 
-## Prerequisites
-
-- [uv](https://docs.astral.sh/uv/getting-started/installation/). It also installs Python, 3.10 or newer.
-- Git.
-
-Then, once, in the root of the repo:
+You need Git and [uv](https://docs.astral.sh/uv/getting-started/installation/), which also installs Python (3.10 or newer). The extension needs [Node.js](https://nodejs.org/) 22 or newer. In the root of the repo:
 
 ```sh
 uv sync --all-packages
 ```
 
-On macOS, `No module named 'lkml_graph'` can mean that the files in `.venv` are marked as hidden: this happens in some folders, such as `Documents`, and Python skips hidden `.pth` files. Keep the environment somewhere else: set `UV_PROJECT_ENVIRONMENT`, for example to `~/.venvs/lkml-graph`, and run `uv sync --all-packages` again.
+On macOS, `No module named 'lkml_graph'` can mean that the files in `.venv` are marked as hidden, which happens in some folders, such as `Documents`. Set `UV_PROJECT_ENVIRONMENT` to another folder, for example `~/.venvs/lkml-graph`, and run `uv sync --all-packages` again.
 
-## Running it
+## Run
 
 ```sh
 uv run lkml-graph scan --project <folder of a LookML project>
-```
-
-To try the VS Code extension while you work on it, start VS Code with it. No build is needed:
-
-```sh
 code --extensionDevelopmentPath="$PWD/packages/vscode" <folder of a LookML project>
 ```
 
-It uses the installed `lkml-graph`. To use your own version, put the path that `uv run which lkml-graph` prints (Windows: `uv run where lkml-graph`) in the setting `lkmlGraph.enginePath`. After a change, run **Developer: Reload Window**.
-
-To build the file that people install, run this in `packages/vscode` with [Node.js](https://nodejs.org/). `files` in `package.json` says what goes into it:
-
-```sh
-npx @vscode/vsce package --no-dependencies
-```
+The extension uses the installed `lkml-graph`. To use your own version, put the path that `uv run which lkml-graph` prints (Windows: `uv run where lkml-graph`) in the setting `lkmlGraph.enginePath`. After a change, run **Developer: Reload Window**.
 
 ## Checks
 
-CI runs these on Windows, macOS and Linux for every pull request:
+CI runs these for every pull request:
 
 ```sh
 uv run ruff check .
 uv run ruff format --check .
 uv run mypy
-uv run lkml-graph --version
-node --check packages/vscode/extension.js  # and the other .js files you changed
+uv run pytest
+node --test packages/vscode/tests/*.test.js
 ```
-
-The tests are not in the repository yet. In your pull request, describe how you checked the change.
 
 ## Where things are
 
-The engine is in `packages/lkml-graph/src/lkml_graph/`, in the order a scan uses it:
+The engine is in `packages/lkml-graph/src/lkml_graph/`:
 
 | Module | Does |
 |---|---|
@@ -60,16 +42,35 @@ The engine is in `packages/lkml-graph/src/lkml_graph/`, in the order a scan uses
 | `resolve.py` | `extends` and refinements |
 | `fields.py`, `references.py`, `liquid.py` | Which fields exist, and which names the code mentions |
 | `graph.py` | Nodes, links and problems |
-| `definition.py`, `git.py`, `diff.py` | Compare two versions |
+| `definition.py`, `git.py`, `diff.py`, `versions.py` | Compare two versions |
 | `lineage.py`, `changes.py`, `serve.py` | The lineage of one object, the changes as a graph, and the questions of an editor |
-| `versions.py` | Loads the two sides of a comparison |
 | `report.py`, `markdown.py`, `show.py`, `cli.py` | Output and the command line |
 | `looker_rules.py` | Every fixed list of Looker keywords, with the page that defines it |
 
-The extension is in `packages/vscode/`:
+The extension in `packages/vscode/` is plain JavaScript without packages or a build step: `extension.js` follows the cursor and opens code, `engine.js` talks to `lkml-graph serve`, and `media/` places and draws the boxes.
 
-| File | Does |
-|---|---|
-| `extension.js` | Follows the cursor and opens code |
-| `engine.js` | Starts `lkml-graph serve` and asks it questions |
-| `media/layout.js`, `media/view.js` | Place and draw the boxes |
+## The editor protocol
+
+The extension starts `lkml-graph serve --stdio` once for each window. They exchange JSON-RPC 2.0 messages with the `Content-Length` headers of the [Language Server Protocol](https://microsoft.github.io/language-server-protocol/). Messages for people go to stderr.
+
+| Method | Parameters | Result |
+|---|---|---|
+| `initialize` | `protocol: 1` | `protocol`, `engine_version`. Another protocol number is an error |
+| `graph/at` | `file` (full path), `line` (from 1) | `ids` (one for each model), `message`, `unreadable` (files), `version` |
+| `graph/lineage` | `id`, `up`, `down` (`null`: no limit), `open` (ids of views to show all fields of, may be left out) | `focus`, `level`, `nodes`, `arrows`, `explores`, `total`, `version` |
+| `graph/changes` | `file`, `base` (branch, or `null`), `model` (id, or `null`) | `base`, `branches`, `message`, `commit`, `changed` (number), `summary`, `model`, `models`, `nodes`, `arrows`, `explores`, `total`, `statuses` (a word for each object of every model), `problems`, `unreadable`, `version` |
+| `graph/pullRequest` | `file`, `base` | `text` (Markdown), `uncommitted` (files) |
+| `graph/search` | `file`, `text` | `found` (12 at most), `total` |
+| `workspace/filesChanged` | | None, it is a notification. The project is read again with the next question |
+| `shutdown` | | `null`, and the program ends. It also ends when its input is closed |
+
+- `graph/at` finds the project of the file, like the [commands](docs/usage/commands.md#exit-codes) do. A file of an imported project stays in the project that imports it.
+- `hidden` of a node is the number of fields of a view that are not shown.
+- A problem with the base, such as a branch that does not exist, is the `message` of `graph/changes` and not an error, so that the user can choose another one. The rest is then left out.
+- `version` changes when the project was read again.
+- Errors: `-32601` unknown method, `-32602` wrong parameters, `-32603` internal, `1001` the project cannot be loaded. The text is shown to the user. Problems in the LookML are never errors.
+
+## Pull requests
+
+- Examples are made up. Never add LookML, names or SQL from a real project.
+- Rules about Looker follow [its documentation](https://docs.cloud.google.com/looker/docs), with the page linked in the [LookML rules](docs/reference/lookml-rules.md).

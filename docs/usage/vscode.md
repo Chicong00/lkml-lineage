@@ -4,17 +4,27 @@ The extension shows the lineage of the model, explore, view, field or dashboard 
 
 ## Install
 
+The extension is not in the Marketplace yet, so you build its `.vsix` file once. It works in VS Code and Cursor.
+
 1. [Install lkml-graph](install.md).
-2. The extension is not in the Marketplace yet. Build its `.vsix` file, which needs [Node.js](https://nodejs.org/) 22 or newer:
+2. Install [Node.js](https://nodejs.org/) 22 or newer:
 
-```sh
-git clone https://github.com/Chicong00/LookML-Lineage-CLI
-cd LookML-Lineage-CLI/packages/vscode
-npx @vscode/vsce package --no-dependencies
-```
+   | System | Command |
+   |---|---|
+   | Windows (PowerShell) | `winget install --id=OpenJS.NodeJS.LTS -e` |
+   | macOS | `brew install node` |
+   | Linux | Follow the [Node.js download page](https://nodejs.org/en/download) |
 
-3. In VS Code or Cursor, run **Extensions: Install from VSIX...** from the Command Palette and choose `lkml-graph-0.1.0.vsix`. The file is all another person needs for this step.
-4. If your project imports other projects, run `lkml-graph deps` once in its folder: see [imported projects](commands.md#imported-projects).
+3. Open a new terminal and check the version with `node --version`.
+4. Download the code and build the file. These commands are the same on every system:
+   ```sh
+   git clone https://github.com/Chicong00/LookML-Lineage-CLI
+   cd LookML-Lineage-CLI/packages/vscode
+   npx @vscode/vsce package --no-dependencies
+   ```
+5. In VS Code or Cursor, open the Command Palette (**Ctrl+Shift+P**, on macOS **Cmd+Shift+P**) and run **Extensions: Install from VSIX...**.
+6. Choose `lkml-graph-0.1.0.vsix` in the folder `packages/vscode`. You can share this file: others only need steps 1 and 5.
+7. If your project imports other projects, run `lkml-graph deps` once in its folder: see [imported projects](commands.md#imported-projects).
 
 ## See the lineage
 
@@ -23,7 +33,7 @@ npx @vscode/vsce package --no-dependencies
 
 | You see | Meaning |
 |---|---|
-| Outlined object | The lineage is of this one |
+| Outlined object | The lineage is of this one. The line of your cursor picks the innermost object around it |
 | Left of it, right of it | What it uses, what uses it |
 | Color | The kind of object or link: see the legend in the panel |
 | Arrow | From what is used to what uses it |
@@ -47,7 +57,7 @@ npx @vscode/vsce package --no-dependencies
 | Move and zoom | Drag the background, scroll, or click **Fit** |
 | Move a box | Drag it. **Reset layout** puts all boxes back |
 
-The lineage is updated when you save.
+The lineage is updated when you save. It follows two links in each direction, one for a model, and shows at most 200 objects, the nearest first. The extension makes no network requests, and does nothing in a folder that you have not [trusted](https://code.visualstudio.com/docs/editor/workspace-trust).
 
 ## See what your changes affect
 

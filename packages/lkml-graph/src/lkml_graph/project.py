@@ -1,6 +1,6 @@
 """Load a LookML project: find its files and work out which files each model includes.
 
-The rules, and the Looker pages they come from, are in docs/designs/lookml-rules.md section 2.
+The rules, and the Looker pages they come from, are in docs/reference/lookml-rules.md, "Includes".
 """
 
 from __future__ import annotations
@@ -65,7 +65,7 @@ class MissingDependenciesError(ProjectError):
 
 @dataclass(frozen=True)
 class Version:
-    """How to load one side of a comparison (docs/designs/diff.md section 1).
+    """How to load one side of a comparison.
 
     ``checkout`` is the folder of the user when the project was copied from a commit. ``only`` are
     the files that count. ``readable`` are the files of the other side: they take the place of files

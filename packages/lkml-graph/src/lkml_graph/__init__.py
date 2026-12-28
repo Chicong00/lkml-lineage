@@ -1,4 +1,4 @@
-"""lkml-graph: lineage, ERD and impact analysis for LookML."""
+"""lkml-graph: lineage and impact analysis for LookML."""
 
 from importlib.metadata import PackageNotFoundError, version
 

@@ -1,4 +1,4 @@
-"""Build the graph of a project (docs/designs/graph.md): nodes, links between them, and problems.
+"""Build the graph of a project (docs/reference/graph.md): nodes, links between them, and problems.
 
 A link points from the thing that needs something to the thing it needs. Everything that cannot
 be linked becomes a diagnostic; nothing is guessed.
