@@ -18,7 +18,7 @@ The extension is not in the Marketplace yet, so you build its `.vsix` file once.
 3. Open a new terminal and check the version with `node --version`.
 4. Download the code and build the file. These commands are the same on every system:
    ```sh
-   git clone https://github.com/Chicong00/LookML-Lineage-CLI
+   git clone --branch v0.1.0 https://github.com/Chicong00/LookML-Lineage-CLI
    cd LookML-Lineage-CLI/packages/vscode
    npx @vscode/vsce package --no-dependencies
    ```

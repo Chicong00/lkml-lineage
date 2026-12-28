@@ -3,7 +3,7 @@
 Open-source lineage for LookML: see what depends on what, and what a change affects.
 
 ```sh
-uv tool install "git+https://github.com/Chicong00/LookML-Lineage-CLI#subdirectory=packages/lkml-graph"
+uv tool install "git+https://github.com/Chicong00/LookML-Lineage-CLI@v0.1.0#subdirectory=packages/lkml-graph"
 ```
 
 | Command | What it does |

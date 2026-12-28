@@ -15,7 +15,7 @@ lkml-graph has not been tried on Windows yet.
 3. Close PowerShell and open it again, so that it finds them.
 4. Install lkml-graph:
    ```powershell
-   uv tool install "git+https://github.com/Chicong00/LookML-Lineage-CLI#subdirectory=packages/lkml-graph"
+   uv tool install "git+https://github.com/Chicong00/LookML-Lineage-CLI@v0.1.0#subdirectory=packages/lkml-graph"
    ```
 5. Check that it works:
    ```powershell
@@ -32,7 +32,7 @@ lkml-graph has not been tried on Windows yet.
    ```
 4. Install lkml-graph:
    ```sh
-   uv tool install "git+https://github.com/Chicong00/LookML-Lineage-CLI#subdirectory=packages/lkml-graph"
+   uv tool install "git+https://github.com/Chicong00/LookML-Lineage-CLI@v0.1.0#subdirectory=packages/lkml-graph"
    ```
 5. Check that it works:
    ```sh
@@ -57,7 +57,7 @@ lkml-graph has not been tried on Windows yet.
 4. Close the terminal and open it again, so that it finds uv.
 5. Install lkml-graph:
    ```sh
-   uv tool install "git+https://github.com/Chicong00/LookML-Lineage-CLI#subdirectory=packages/lkml-graph"
+   uv tool install "git+https://github.com/Chicong00/LookML-Lineage-CLI@v0.1.0#subdirectory=packages/lkml-graph"
    ```
 6. Check that it works:
    ```sh
@@ -68,10 +68,13 @@ lkml-graph has not been tried on Windows yet.
 
 Run `uv tool update-shell`, then open a new terminal.
 
-## Update or remove
+## Update
+
+The install command names a release. To move to a newer one, find it under [releases](https://github.com/Chicong00/LookML-Lineage-CLI/releases) and run the install command again with its number in place of `v0.1.0`.
+
+## Remove
 
 ```sh
-uv tool upgrade lkml-graph
 uv tool uninstall lkml-graph
 ```
 
