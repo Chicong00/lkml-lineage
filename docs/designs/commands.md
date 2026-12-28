@@ -25,7 +25,7 @@ The command line and its exit codes. All commands accept `--project <dir>` (defa
 ## 2. Commands
 **`lkml-graph scan [--project DIR] [--out graph.json] [--strict]`**: build the canonical graph ([graph](graph.md)), then list every problem as `file:line: severity code: message` and count nodes and links. `--out -` writes only the JSON to stdout. Files that did not change since the last scan are read from the cache (§5), which never changes the result; `--no-cache` turns it off.
 
-**`lkml-graph deps [--local NAME=PATH]`**: download the projects that `manifest.lkml` imports, at the exact commit recorded in `manifest_lock.lkml`, into the user-level cache ([LookML rules](lookml-rules.md) §2). `--local` records the folder of a `local_dependency`, which has no address in the manifest. This is the only command that uses the network. Any command that needs a missing project stops with exit code 3 and says to run `deps`.
+**`lkml-graph deps [--local NAME=PATH]`**: download the projects that `manifest.lkml` imports, at the exact commit recorded in `manifest_lock.lkml`, into the user-level cache ([LookML rules](lookml-rules.md) §2). `--local` records the folder of a `local_dependency`, which has no address in the manifest. When the project's own manifest or lock file cannot be read, for example because it links to outside the project, `deps` warns which one and why. This is the only command that uses the network. Any command that needs a missing project stops with exit code 3 and says to run `deps`.
 
 **`lkml-graph select <selector...> [--format json|text|mermaid] [--kinds ...] [--edges references,extends,...] [--no-conditional]`** — print nodes/edges matching the selector (§3). Default text output is a list of node ids.
 
@@ -73,6 +73,8 @@ Rules: `*` glob allowed in `ref`; ambiguous selectors return all matches plus a 
 1. The cache is user-level and never inside the repo.
 2. `diff` defaults to `--fail-on none`; CI opts in. `--fail-on broken` is the recommended CI setting.
 3. The graph for a base ref is cached by commit SHA, so a diff only rebuilds the head side.
+4. Names and paths come from the project, so text for people and Markdown show control characters as escapes, such as `\x1b`. That includes marks that change the direction of text. A name cannot move the cursor, or add a line to a result, a warning or an error: each warning and error is one line, also what git reports, and only the list of names for an unclear `show` has several. JSON has them as they are.
+5. Git is run without `core.fsmonitor`, which a repository's config can set to any program. Other settings of that config, such as filters, still apply, as they do for `git status`. On Windows, git is taken from the `PATH`, never from the current folder.
 
 ## 5. Scan cache
 - One JSON file for each scanned project, in the folder `parsed` of the user-level cache. `LKML_GRAPH_CACHE_DIR` moves the whole cache.

@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from urllib.parse import quote
 
 from lkml_graph.diff import BROKEN, Diff
+from lkml_graph.model import printable
 from lkml_graph.report import Row, Rows, place, states
 from lkml_graph.resolve import Origin
 
@@ -205,10 +206,11 @@ def _code(text: str) -> str:
 
 
 def _cell(text: str, *, code: bool = False) -> str:
-    text = " ".join(text.split()).replace("|", "\\|")
+    text = printable(" ".join(text.split())).replace("|", "\\|")
     return text if code else re.sub(r"([\\`*_\[\]<>])(?!\|)", r"\\\1", text)
 
 
 def _escape(text: str) -> str:
     """Mermaid reads these characters as its own, but not as a number."""
-    return re.sub(r"[^\w .,:()\-+]", lambda match: f"#{ord(match[0])};", text)
+    # A number for a control character would be turned back into it, so it is made visible first
+    return re.sub(r"[^\w .,:()\-+]", lambda match: f"#{ord(match[0])};", printable(text))

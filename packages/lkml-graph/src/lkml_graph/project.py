@@ -6,14 +6,20 @@ The rules, and the Looker pages they come from, are in docs/designs/lookml-rules
 from __future__ import annotations
 
 import os
-import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from lkml_graph import deps
 from lkml_graph.cache import ParseCache
-from lkml_graph.manifest import LOCK, MANIFEST, Dependency, Manifest, read_manifest
+from lkml_graph.manifest import (
+    LOCK,
+    MANIFEST,
+    Dependency,
+    Manifest,
+    leaves_project,
+    read_manifest,
+)
 from lkml_graph.model import Diagnostic, ProjectError, Severity
 from lkml_graph.parser import DASHBOARD_ENDING, ListParam, Param, ParsedFile, parse_file
 
@@ -95,19 +101,26 @@ def find_project(start: Path) -> Path:
     return start
 
 
-def install_dependencies(root: Path) -> list[str]:
-    """Download every imported project that is needed, and return the names of the new ones."""
+def install_dependencies(root: Path) -> tuple[list[str], list[Diagnostic]]:
+    """Download every imported project that is needed.
+
+    Returns the names of the new ones, and why a manifest or lock file could not be read.
+    """
     installed: list[str] = []
     while True:
         try:
-            load_project(root)
+            project = load_project(root)
         except MissingDependenciesError as missing:
             # A downloaded project can import others, so load again until nothing is missing
             for dependency in missing.dependencies:
                 deps.download(dependency)
                 installed.append(dependency.name)
         else:
-            return installed
+            manifests = {start + name for start in project.folders for name in (MANIFEST, LOCK)}
+            unread = [
+                d for d in project.diagnostics if d.code == "LKML-E001" and d.file in manifests
+            ]
+            return installed, unread
 
 
 @dataclass(frozen=True)
@@ -165,7 +178,7 @@ class _Loader:
             if not file.is_old_format:
                 self._parse(file)
         if source.manifest.readable is False:
-            self._parse(_File(source, MANIFEST))
+            self._parse(_File(source, source.manifest.broken))
 
         models: list[Model] = []
         for file in files:
@@ -174,6 +187,10 @@ class _Loader:
                 if any(m.name == name for m in models):
                     self._report("LKML-E003", file.name, 1, f"Model '{name}' is defined twice")
                 models.append(Model(name, file.name, *self._collect(file)))
+        # A broken manifest of an imported project shows where it is used, but a link is reported
+        for imported in self.sources.values():
+            if leaves_project(imported.root, imported.manifest.broken):
+                self._parse(_File(imported, imported.manifest.broken))
         if self.missing:
             raise MissingDependenciesError(tuple(self.missing.values()))
 
@@ -254,15 +271,16 @@ class _Loader:
             path = pattern[1:]
         else:
             path = "/".join([*file.path.split("/")[:-1], pattern])
-        matcher = _compile(path, pattern)
-        found = [_File(source, p) for p in source.paths if matcher.fullmatch(p)]
+        matches = _compile(path, pattern)
+        found = [_File(source, p) for p in source.paths if matches(p)]
         if not found:
             raise _IncludeError(f"include '{pattern}' does not match any file")
         return found
 
     def _import(self, source: _Source, name: str) -> _Source | None:
         if not source.manifest.readable:
-            raise _IncludeError(f"Cannot import '{name}' because {MANIFEST} has an error")
+            broken = source.manifest.broken
+            raise _IncludeError(f"Cannot import '{name}' because {broken} has an error")
         dependency = source.manifest.dependencies.get(name)
         if dependency is None:
             raise _IncludeError(f"Imported project '{name}' is not listed in {MANIFEST}")
@@ -289,6 +307,10 @@ class _Loader:
         if file.name not in self.parsed:
             if file.is_old_format:
                 message = "The old YAML format of LookML is not supported"
+                error = Diagnostic("LKML-E001", Severity.ERROR, file.name, 1, message)
+                parsed = ParsedFile(file.name, diagnostics=(error,))
+            elif leaves_project(file.source.root, file.path):
+                message = "A link that points outside the project is not read"
                 error = Diagnostic("LKML-E001", Severity.ERROR, file.name, 1, message)
                 parsed = ParsedFile(file.name, diagnostics=(error,))
             else:
@@ -318,8 +340,10 @@ def _find_files(root: Path) -> tuple[str, ...]:
     return tuple(sorted(path for path in found if path not in (MANIFEST, LOCK)))
 
 
-def _compile(path: str, pattern: str) -> re.Pattern[str]:
-    """Turn an include path, already relative to its project, into a regular expression."""
+def _compile(path: str, pattern: str) -> Callable[[str], bool]:
+    """A test for an include path, already relative to its project.
+
+    Not a regular expression: with many "*", one can take forever."""
     parts: list[str] = []
     for part in path.split("/"):
         if part == "..":
@@ -330,13 +354,40 @@ def _compile(path: str, pattern: str) -> re.Pattern[str]:
             parts.append(part)
     if not parts:
         raise _IncludeError(f"include '{pattern}' does not name a file")
-    regex = ""
-    for part in parts[:-1]:
-        regex += "(?:[^/]+/)*" if part == "**" else _compile_name(part, pattern) + "/"
-    return re.compile(regex + _compile_name(parts[-1], pattern) + r"(?:\.lkml|\.lookml)?")
-
-
-def _compile_name(name: str, pattern: str) -> str:
-    if "**" in name:
+    if any("**" in part and part != "**" for part in parts[:-1]) or "**" in parts[-1]:
         raise _IncludeError(f"include '{pattern}': '**' must be a whole folder name")
-    return "[^/]*".join(re.escape(piece) for piece in name.split("*"))
+    return lambda file: _matches(parts, file.split("/"))
+
+
+def _matches(parts: list[str], names: list[str]) -> bool:
+    """``parts`` of an include against the folders and the name of a file."""
+    *folders, name = names
+    reached = {0}  # how many folders the parts so far can stand for
+    for part in parts[:-1]:
+        if part == "**":
+            reached = set(range(min(reached), len(folders) + 1)) if reached else set()
+        else:
+            reached = {i + 1 for i in reached if i < len(folders) and _fits(part, folders[i])}
+    return len(folders) in reached and any(
+        _fits(parts[-1], name.removesuffix(ending))
+        for ending in ("", ".lkml", ".lookml")
+        if name.endswith(ending)
+    )
+
+
+def _fits(glob: str, name: str) -> bool:
+    """Whether ``name`` is ``glob``, where "*" stands for any text."""
+    first, *rest = glob.split("*")
+    if not rest:
+        return name == first
+    *middle, last = rest
+    end = len(name) - len(last)
+    if not (name.startswith(first) and name.endswith(last)) or len(first) > end:
+        return False
+    at = len(first)
+    for piece in middle:  # the earliest place leaves the most room for the next one
+        at = name.find(piece, at, end)
+        if at < 0:
+            return False
+        at += len(piece)
+    return True

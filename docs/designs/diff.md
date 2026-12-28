@@ -22,6 +22,7 @@ Both sides are resolved into full graphs and the graphs are compared. File moves
 - While coding, the head is the files on disk. The pull request text compares commits only: its head defaults to `HEAD`, and a warning lists LookML files with uncommitted changes.
 - A file that cannot be parsed is reported as unreadable, and the result as incomplete. Its content is taken from the other side, so nothing in it looks deleted or changed.
 - Files that git ignores do not count.
+- A commit with a `\` in a LookML path is refused: on Windows it could be written outside the temporary folder.
 
 **Not covered:** Looks and user-defined dashboards, because they are not in the code.
 

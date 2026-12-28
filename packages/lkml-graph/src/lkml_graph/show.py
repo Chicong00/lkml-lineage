@@ -11,6 +11,7 @@ from typing import Any
 from lkml_graph import __version__
 from lkml_graph.graph import Graph, Node
 from lkml_graph.lineage import Arrow, Lineage, search
+from lkml_graph.model import printable
 from lkml_graph.report import Labels, place
 
 SHOW_VERSION = 1
@@ -56,15 +57,15 @@ def _other_names(node: Node, label: Labels) -> tuple[str, str]:
 def _list(problem: str, hint: str, names: Iterable[str]) -> str:
     shown = list(names)
     if not shown:
-        return problem
+        return printable(problem)
     lines = [f"  {name}" for name in shown[:SUGGESTIONS]]
     if len(shown) > SUGGESTIONS:
         lines.append(f"  and {len(shown) - SUGGESTIONS} more")
-    return "\n".join([f"{problem} {hint}", *lines])
+    return "\n".join(map(printable, [f"{problem} {hint}", *lines]))
 
 
 def to_text(graph: Graph, found: Lineage) -> str:
-    return "\n".join(_lines(graph, found)) + "\n"
+    return "\n".join(map(printable, _lines(graph, found))) + "\n"
 
 
 def _lines(graph: Graph, found: Lineage) -> Iterator[str]:

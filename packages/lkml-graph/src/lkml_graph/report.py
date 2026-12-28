@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from lkml_graph import looker_rules as rules
 from lkml_graph.diff import BROKEN, RELATED, Diff
 from lkml_graph.graph import Node
+from lkml_graph.model import printable
 from lkml_graph.resolve import Origin
 
 
@@ -116,7 +117,7 @@ def states(diff: Diff) -> dict[str, State]:
 
 def to_text(diff: Diff, notes: Iterable[str] = ()) -> str:
     """``notes`` come first: which versions were compared, and what is missing."""
-    return "\n".join([*notes, *_lines(diff)]) + "\n"
+    return "\n".join(map(printable, [*notes, *_lines(diff)])) + "\n"
 
 
 def _lines(diff: Diff) -> Iterator[str]:

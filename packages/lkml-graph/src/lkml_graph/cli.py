@@ -18,7 +18,7 @@ from lkml_graph.git import Repository
 from lkml_graph.graph import Graph, build_graph, to_json
 from lkml_graph.lineage import lineage
 from lkml_graph.markdown import Links, to_markdown
-from lkml_graph.model import ProjectError, Severity
+from lkml_graph.model import ProjectError, Severity, printable
 from lkml_graph.project import (
     find_project,
     install_dependencies,
@@ -159,7 +159,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         return _run(args.project or find_project(Path.cwd()), args)
     except UnclearNameError as error:
-        _log(f"error: {error}")
+        print(f"error: {error}", file=sys.stderr)  # several lines, each already safe
         return EXIT_USAGE
     except ProjectError as error:
         _log(f"error: {error}")
@@ -284,7 +284,7 @@ def _write(out: str, text: str) -> None:
 
 def _print_summary(graph: Graph) -> None:
     for d in graph.diagnostics:
-        print(f"{d.file}:{d.line}: {d.severity.value} {d.code}: {d.message}")
+        print(printable(f"{d.file}:{d.line}: {d.severity.value} {d.code}: {d.message}"))
     for title, kinds in (
         ("Nodes", Counter(node.kind for node in graph.nodes)),
         ("Links", Counter(edge.kind for edge in graph.edges)),
@@ -298,10 +298,15 @@ def _run_deps(root: Path, local: list[tuple[str, Path]]) -> int:
     _log(f"Project: {root}")
     for name, folder in local:
         deps.set_local_folder(root, name, folder)
-    installed = install_dependencies(root)
+    installed, unread = install_dependencies(root)
     for name in installed:
         _log(f"Downloaded {name}")
-    if not installed:
+    for problem in unread:
+        _log(
+            f"warning: {problem.file} was not read, so what it imports is not downloaded: "
+            f"{problem.message}"
+        )
+    if not installed and not unread:
         _log("Nothing to download")
     return EXIT_OK
 
@@ -321,4 +326,5 @@ def _name_and_path(value: str) -> tuple[str, Path]:
 
 def _log(message: str) -> None:
     # stdout is for data only (docs/designs/commands.md)
-    print(message, file=sys.stderr)
+    # One line: a name in the message cannot start another one
+    print(printable(message), file=sys.stderr)

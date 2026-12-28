@@ -16,6 +16,7 @@ _REFERENCE = re.compile(r"\$\{([^{}]*)\}")
 _STRING_OR_COMMENT = re.compile(
     r"'(?:[^']|'')*'|\"[^\"]*\"|(?P<comment>--[^\n]*|/\*.*?\*/)", re.DOTALL
 )
+_STRING_OR_LINE_COMMENT = re.compile(r"'(?:[^']|'')*'|\"[^\"]*\"|(?P<comment>--[^\n]*)")
 # ${TABLE}.column, where the column can be quoted
 _COLUMN = re.compile(r"\$\{TABLE\}\s*\.\s*[\"`\[]?(\w+)")
 _FIELD = re.compile(r"\w+\.\w+")
@@ -163,7 +164,7 @@ def find_columns(items: tuple[Resolved, ...]) -> Iterator[Reference]:
 def find_words(item: ResolvedParam) -> set[str]:
     """The names in SQL that are not functions, strings or comments."""
     sql = _without_liquid(item.value, scan(item.value))
-    return set(_WORD.findall(_STRING_OR_COMMENT.sub(" ", sql)))
+    return set(_WORD.findall(_without_strings_and_comments(sql)))
 
 
 def _without_liquid(sql: str, liquid: Scan) -> str:
@@ -171,6 +172,14 @@ def _without_liquid(sql: str, liquid: Scan) -> str:
     for start, end in liquid.code:
         sql = sql[:start] + " " * (end - start) + sql[end:]
     return sql
+
+
+def _without_strings_and_comments(sql: str) -> str:
+    parts, end = [], 0
+    for match in _strings_and_comments(sql):
+        parts.append(sql[end : match.start()])
+        end = match.end()
+    return " ".join([*parts, sql[end:]])
 
 
 def without_comments(text: str) -> str:
@@ -186,7 +195,19 @@ def without_comments(text: str) -> str:
 
 
 def _comments(sql: str) -> list[tuple[int, int]]:
-    return [m.span() for m in _STRING_OR_COMMENT.finditer(sql) if m["comment"] is not None]
+    return [m.span() for m in _strings_and_comments(sql) if m["comment"] is not None]
+
+
+def _strings_and_comments(sql: str) -> Iterator[re.Match[str]]:
+    """The same as ``_STRING_OR_COMMENT.finditer``, but fast when a "/*" is never closed."""
+    # With an end added, every "/*" closes. One that needs it was never closed, and no later one is
+    pattern, text, at = _STRING_OR_COMMENT, sql + "\n*/", 0
+    while match := pattern.search(text, at):
+        if match.end() > len(sql):
+            pattern, text, at = _STRING_OR_LINE_COMMENT, sql, match.start() + 1
+            continue
+        yield match
+        at = match.end()
 
 
 def find_in_sql(item: ResolvedParam) -> Iterator[Reference]:
