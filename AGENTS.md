@@ -22,6 +22,11 @@
 - Examples are made up. Never add LookML, names or SQL from a real project, even if changed.
 - Nothing but `lkml-graph deps` may use the network.
 
+## Branches
+
+- Make big changes on their own branch and open a pull request.
+- Never push to or merge into `main`; the owner reviews and merges.
+
 ## Checks
 
 Run the [checks](DEVELOPMENT.md#checks) before you finish.
