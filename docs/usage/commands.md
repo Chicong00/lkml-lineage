@@ -107,6 +107,8 @@ If your `manifest.lkml` imports other projects, download them once, and again wh
 lkml-graph deps
 ```
 
+Run it only for a project that you trust: `manifest.lkml` says which servers are contacted with your Git access.
+
 It uses your own Git access and the versions in `manifest_lock.lkml`. A `local_dependency` has no address in the manifest, so give its folder:
 
 ```sh

@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 from urllib.parse import quote
 
-from lkml_graph.deps import REPOSITORY_VARIABLES
+from lkml_graph.deps import REPOSITORY_VARIABLES, git_program
 from lkml_graph.model import ProjectError
 
 _ENDINGS = (".lkml", ".lookml")
@@ -66,7 +66,8 @@ class Repository:
             end = content.index(b"\n", at)
             size = int(content[at:end].split()[2])
             target = folder.joinpath(*path.split("/"))
-            if ".." in path.split("/") or not target.is_relative_to(folder):
+            # Windows reads "\\" as a folder separator, so "..\\" would leave the folder
+            if "\\" in path or ".." in path.split("/") or not target.is_relative_to(folder):
                 raise ProjectError(f"Commit {commit} contains an unsafe path: {path}")
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(content[end + 1 : end + 1 + size])
@@ -116,9 +117,11 @@ class Repository:
         """The output, or None when git reports an error."""
         env = {k: v for k, v in os.environ.items() if k not in REPOSITORY_VARIABLES}
         env["GIT_OPTIONAL_LOCKS"] = "0"
+        # The config of a repository can name a program that "diff" and "ls-files" would run
+        command = [git_program(), "-c", "core.fsmonitor=false", *args]
         try:
             result = subprocess.run(
-                ["git", *args], cwd=self.root, env=env, input=data, capture_output=True, check=False
+                command, cwd=self.root, env=env, input=data, capture_output=True, check=False
             )
         except FileNotFoundError as error:
             raise ProjectError("git is not installed or not on PATH") from error

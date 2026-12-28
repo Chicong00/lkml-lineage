@@ -15,7 +15,10 @@ from enum import Enum
 from lkml_graph import looker_rules as rules
 
 _CODE = re.compile(r"\{%-?\s*(?P<tag>\w*)(?P<args>.*?)-?%\}|\{\{-?(?P<output>.*?)-?\}\}", re.DOTALL)
-_SUBSCRIPT = re.compile(r"([\w.]+)\s*\[\s*\\?(['\"])(.*?)\\?\2\s*\]")
+_OPENING = re.compile(r"\{(?=[%{])")
+# A match starts where a word starts, and the key ends before another "['", so that a long or
+# unclosed text is read once
+_SUBSCRIPT = re.compile(r"(?<![\w.])([\w.]+)\s*\[\s*\\?(['\"])((?:(?!\[\s*\\?['\"]).)*?)\\?\2\s*\]")
 _STRING = re.compile(r"\\?\"[^\"]*\"|'[^']*'")
 _FILTER_OR_ARGUMENT_NAME = re.compile(r"\|\s*\w+|\b\w+\s*:")
 _PATH = re.compile(r"(?<![\w.])[A-Za-z_]\w*(?:\.\w+)*")
@@ -48,7 +51,7 @@ def scan(text: str) -> Scan:
     local: set[str] = set()
     skipping: tuple[str, int] | None = None
     open_branches: list[int] = []
-    for match in _CODE.finditer(text):
+    for match in _code(text):
         tag, args, start = match["tag"] or "", match["args"] or "", match.start()
         result.code.append(match.span())
         if skipping:
@@ -77,6 +80,19 @@ def scan(text: str) -> Scan:
         result.skipped.append((skipping[1], len(text)))
     result.branches += ((start, len(text)) for start in open_branches)
     return result
+
+
+def _code(text: str) -> Iterator[re.Match[str]]:
+    """The same as ``_CODE.finditer``, but a "{%" or "{{" that is never closed costs no time."""
+    last = {"{%": text.rfind("%}"), "{{": text.rfind("}}")}
+    end = 0
+    for opening in _OPENING.finditer(text):
+        start = opening.start()
+        if start >= end and last[text[start : start + 2]] >= start + 2:
+            match = _CODE.match(text, start)
+            if match:
+                yield match
+                end = match.end()
 
 
 def _in_expression(expression: str, local: set[str]) -> Iterator[tuple[str, Form]]:

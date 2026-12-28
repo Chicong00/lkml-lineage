@@ -6,8 +6,7 @@ The rules, and the Looker pages they come from, are in docs/designs/lookml-rules
 from __future__ import annotations
 
 import os
-import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -254,8 +253,8 @@ class _Loader:
             path = pattern[1:]
         else:
             path = "/".join([*file.path.split("/")[:-1], pattern])
-        matcher = _compile(path, pattern)
-        found = [_File(source, p) for p in source.paths if matcher.fullmatch(p)]
+        matches = _compile(path, pattern)
+        found = [_File(source, p) for p in source.paths if matches(p)]
         if not found:
             raise _IncludeError(f"include '{pattern}' does not match any file")
         return found
@@ -291,6 +290,10 @@ class _Loader:
                 message = "The old YAML format of LookML is not supported"
                 error = Diagnostic("LKML-E001", Severity.ERROR, file.name, 1, message)
                 parsed = ParsedFile(file.name, diagnostics=(error,))
+            elif _leaves_project(file):
+                message = "A link that points outside the project is not read"
+                error = Diagnostic("LKML-E001", Severity.ERROR, file.name, 1, message)
+                parsed = ParsedFile(file.name, diagnostics=(error,))
             else:
                 parsed = self.parse_file(file.source.root / file.path, file.source.root, file.name)
             self.diagnostics.update(parsed.diagnostics)
@@ -302,6 +305,12 @@ class _Loader:
     def _report(self, code: str, file: str, line: int, message: str) -> None:
         severity = {"E": Severity.ERROR, "W": Severity.WARNING, "I": Severity.INFO}[code[5]]
         self.diagnostics.add(Diagnostic(code, severity, file, line, message))
+
+
+def _leaves_project(file: _File) -> bool:
+    """A link could lead to any file on this computer, also one that never ends."""
+    path = Path(os.path.realpath(file.source.root / file.path))
+    return not path.is_relative_to(file.source.root)
 
 
 def _find_files(root: Path) -> tuple[str, ...]:
@@ -318,8 +327,10 @@ def _find_files(root: Path) -> tuple[str, ...]:
     return tuple(sorted(path for path in found if path not in (MANIFEST, LOCK)))
 
 
-def _compile(path: str, pattern: str) -> re.Pattern[str]:
-    """Turn an include path, already relative to its project, into a regular expression."""
+def _compile(path: str, pattern: str) -> Callable[[str], bool]:
+    """A test for an include path, already relative to its project.
+
+    Not a regular expression: with many "*", one can take forever."""
     parts: list[str] = []
     for part in path.split("/"):
         if part == "..":
@@ -330,13 +341,40 @@ def _compile(path: str, pattern: str) -> re.Pattern[str]:
             parts.append(part)
     if not parts:
         raise _IncludeError(f"include '{pattern}' does not name a file")
-    regex = ""
-    for part in parts[:-1]:
-        regex += "(?:[^/]+/)*" if part == "**" else _compile_name(part, pattern) + "/"
-    return re.compile(regex + _compile_name(parts[-1], pattern) + r"(?:\.lkml|\.lookml)?")
-
-
-def _compile_name(name: str, pattern: str) -> str:
-    if "**" in name:
+    if any("**" in part and part != "**" for part in parts[:-1]) or "**" in parts[-1]:
         raise _IncludeError(f"include '{pattern}': '**' must be a whole folder name")
-    return "[^/]*".join(re.escape(piece) for piece in name.split("*"))
+    return lambda file: _matches(parts, file.split("/"))
+
+
+def _matches(parts: list[str], names: list[str]) -> bool:
+    """``parts`` of an include against the folders and the name of a file."""
+    *folders, name = names
+    reached = {0}  # how many folders the parts so far can stand for
+    for part in parts[:-1]:
+        if part == "**":
+            reached = set(range(min(reached), len(folders) + 1)) if reached else set()
+        else:
+            reached = {i + 1 for i in reached if i < len(folders) and _fits(part, folders[i])}
+    return len(folders) in reached and any(
+        _fits(parts[-1], name.removesuffix(ending))
+        for ending in ("", ".lkml", ".lookml")
+        if name.endswith(ending)
+    )
+
+
+def _fits(glob: str, name: str) -> bool:
+    """Whether ``name`` is ``glob``, where "*" stands for any text."""
+    first, *rest = glob.split("*")
+    if not rest:
+        return name == first
+    *middle, last = rest
+    end = len(name) - len(last)
+    if not (name.startswith(first) and name.endswith(last)) or len(first) > end:
+        return False
+    at = len(first)
+    for piece in middle:  # the earliest place leaves the most room for the next one
+        at = name.find(piece, at, end)
+        if at < 0:
+            return False
+        at += len(piece)
+    return True

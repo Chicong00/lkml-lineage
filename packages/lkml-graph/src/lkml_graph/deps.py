@@ -100,7 +100,7 @@ def _git(dependency: RemoteDependency, folder: Path, *args: str) -> None:
     options = ["-c", "core.symlinks=false", "-c", f"core.hooksPath={os.devnull}"]
     try:
         result = subprocess.run(
-            ["git", *options, *args],
+            [git_program(), *options, *args],
             cwd=folder,
             env=env,
             stdout=subprocess.DEVNULL,
@@ -124,6 +124,19 @@ REPOSITORY_VARIABLES = {
     "GIT_OBJECT_DIRECTORY",
     "GIT_COMMON_DIR",
 }
+
+
+def git_program() -> str:
+    """Windows also looks for a program in the current folder, which can be the project."""
+    return _git_on_path(os.environ.get("PATH", "")) if os.name == "nt" else "git"
+
+
+def _git_on_path(path: str) -> str:
+    for entry in path.split(os.pathsep):
+        program = Path(entry.strip('"')) / "git.exe"
+        if program.is_absolute() and program.is_file():
+            return str(program)
+    raise ProjectError("git is not installed or not on PATH")
 
 
 def _local_file() -> Path:

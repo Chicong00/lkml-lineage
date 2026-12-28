@@ -54,6 +54,7 @@ Every failure becomes a diagnostic; the scan continues. Parse errors are per fil
 **Our behavior:**
 - Files are collected depth first: a file's includes come before the file itself. Each file is collected once per model, at its first place in that order.
 - Wildcard matches are sorted so the output is always the same. If an object is refined in several files and a wildcard matching several files led to one of them, that refinement gets `W007`, because Looker does not define which one wins.
+- A file that is a link to somewhere outside its project is not read and gets `E001`. This is a rule of lkml-graph, not of Looker: the link could lead to any file on the computer.
 - An included model file is ignored and reported as `W006`, except when a wildcard in a model matches that model itself.
 - Files that include each other are reported as `W004` when both includes name the file directly. Wildcards often match back by accident, so those are not reported.
 - `**` must be a whole folder name (`/views/**/*.view`). Anything else is `E002`, because its meaning is not documented.

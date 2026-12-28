@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from urllib.parse import quote
 
 from lkml_graph.diff import BROKEN, Diff
+from lkml_graph.model import printable
 from lkml_graph.report import Row, Rows, place, states
 from lkml_graph.resolve import Origin
 
@@ -205,7 +206,7 @@ def _code(text: str) -> str:
 
 
 def _cell(text: str, *, code: bool = False) -> str:
-    text = " ".join(text.split()).replace("|", "\\|")
+    text = printable(" ".join(text.split())).replace("|", "\\|")
     return text if code else re.sub(r"([\\`*_\[\]<>])(?!\|)", r"\\\1", text)
 
 

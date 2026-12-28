@@ -73,6 +73,8 @@ Rules: `*` glob allowed in `ref`; ambiguous selectors return all matches plus a 
 1. The cache is user-level and never inside the repo.
 2. `diff` defaults to `--fail-on none`; CI opts in. `--fail-on broken` is the recommended CI setting.
 3. The graph for a base ref is cached by commit SHA, so a diff only rebuilds the head side.
+4. Names and paths come from the project, so text for people and Markdown show control characters as escapes, such as `\x1b`. A name cannot move the cursor, or add a line to a result. JSON has them as they are.
+5. Git is run without `core.fsmonitor`, which a repository's config can set to any program. Other settings of that config, such as filters, still apply, as they do for `git status`. On Windows, git is taken from the `PATH`, never from the current folder.
 
 ## 5. Scan cache
 - One JSON file for each scanned project, in the folder `parsed` of the user-level cache. `LKML_GRAPH_CACHE_DIR` moves the whole cache.
