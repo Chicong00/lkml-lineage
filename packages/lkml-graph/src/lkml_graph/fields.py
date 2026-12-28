@@ -1,7 +1,7 @@
 """Names inside views and explores: which fields exist, and what an explore calls each view.
 
-The rules, and the Looker pages they come from, are in docs/designs/lookml-rules.md, sections 5
-and 7.
+The rules, and the Looker pages they come from, are in docs/reference/lookml-rules.md,
+"References" and "Joins".
 """
 
 from __future__ import annotations

@@ -1,7 +1,7 @@
 // @ts-check
 'use strict';
 
-// Starts `lkml-graph serve --stdio` and asks it questions (docs/designs/lineage.md)
+// Starts `lkml-graph serve --stdio` and asks it questions
 
 const { spawn } = require('child_process');
 const os = require('os');

@@ -4,14 +4,14 @@ build-backend = "hatchling.build"
 
 [project]
 name = "lkml-graph"
-version = "0.1.0.dev0"
-description = "Lineage, ERD and impact analysis for LookML."
+version = "0.1.0"
+description = "Lineage and impact analysis for LookML."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
 authors = [{ name = "Cong Vo" }]
-keywords = ["lookml", "looker", "lineage", "data-lineage", "erd"]
+keywords = ["lookml", "looker", "lineage", "data-lineage"]
 classifiers = [
     "Development Status :: 2 - Pre-Alpha",
     "Environment :: Console",

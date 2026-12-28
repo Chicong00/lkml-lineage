@@ -1,4 +1,4 @@
-"""Answer the questions of an editor (docs/designs/lineage.md).
+"""Answer the questions of an editor.
 
 JSON-RPC 2.0, with the ``Content-Length`` headers of the Language Server Protocol.
 """

@@ -1,4 +1,4 @@
-"""Load the two sides of a comparison (docs/designs/diff.md section 1)."""
+"""Load the two sides of a comparison."""
 
 from __future__ import annotations
 

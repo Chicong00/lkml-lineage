@@ -1,4 +1,4 @@
-"""Print what one object uses and what uses it (docs/designs/commands.md)."""
+"""Print what one object uses and what uses it."""
 
 from __future__ import annotations
 

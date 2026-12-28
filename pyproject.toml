@@ -6,6 +6,7 @@ members = ["packages/lkml-graph"]
 dev = [
     "pytest>=8",
     "pytest-cov>=5",
+    "jsonschema>=4",
     "mypy>=1.11",
     "ruff>=0.6",
 ]

@@ -1,9 +1,3 @@
-# Private working notes and real-project data. Never commit.
-.private/
-
-# lkml examples
-docs/lkml-examples/
-
 # Python
 __pycache__/
 *.py[cod]
@@ -25,10 +19,4 @@ out/
 .DS_Store
 .env
 .codegraph/
-
-.coverage
 htmlcov/
-
-# Tests are kept locally
-packages/*/tests/
-test-project/

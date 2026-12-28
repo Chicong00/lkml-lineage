@@ -27,14 +27,17 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy
-      # The tests are not in the repository, so only check that the command starts
-      - run: uv run lkml-graph --version
+      - run: uv run pytest
 
   vscode:
     name: VS Code extension
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      # There is nothing to install or build, so only check the syntax
+      # The extension tests start lkml-graph
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --all-packages --locked
+      # There is nothing to install or build
       - run: for file in packages/vscode/*.js packages/vscode/media/*.js; do node --check "$file" || exit 1; done
         shell: bash
+      - run: node --test packages/vscode/tests/*.test.js

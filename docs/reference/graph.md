@@ -1,6 +1,6 @@
 # Graph
 
-*Built, except where noted. Schema version `1`. It can still change before the first release.*
+Schema version `1`. It can still change in early versions.
 
 What a node and a link are, how ids are made, and the JSON that `lkml-graph scan --out` writes.
 
@@ -40,7 +40,7 @@ The same format as a [JSON Schema](../../packages/lkml-graph/src/lkml_graph/grap
 | field | rule |
 |---|---|
 | `id` | See §5. Globally unique. |
-| `kind` | `model`, `explore`, `join`, `view`, `pdt`, `dimension`, `dimension_group`, `measure`, `parameter`, `filter`, `set`, `datagroup`, `dashboard`, `tile`, `dashboard_filter`, `table`, `unresolved` (the missing end of a broken link), reserved: `column` (v2). |
+| `kind` | `model`, `explore`, `join`, `view`, `pdt`, `dimension`, `dimension_group`, `measure`, `parameter`, `filter`, `set`, `datagroup`, `dashboard`, `tile`, `dashboard_filter`, `table`, `unresolved` (the missing end of a broken link). |
 | `parent` | Containing node id or `null` (field->view, set->view, join->explore, view->model, explore->model, datagroup->model, dashboard->model, tile and dashboard filter->dashboard). |
 | `source_location` | `file`, `start_line` (1-based), `end_line` (see §4). `null` for `table` and `unresolved`. Refined views and explores carry `extra_locations: [...]`, one per refinement, in the order they apply. |
 | `attrs` | Kind-specific, small, whitelisted: the JSON Schema lists them all. Never raw SQL (diff noise); SQL stored as `sql_hash`, over all `sql*` parameters with whitespace collapsed. |
@@ -49,7 +49,7 @@ The same format as a [JSON Schema](../../packages/lkml-graph/src/lkml_graph/grap
 `pdt` = a `view` with `derived_table` AND a persistence trigger (`datagroup_trigger`, `sql_trigger_value`, `interval_trigger`, `persist_for`). A derived table without persistence stays `view` with `attrs.derived_table_kind: "sql"|"native"`.
 
 ## 4. source_location and end_line
-`end_line` is the line of the closing brace, so comments between two blocks belong to neither. `lkml`'s syntax tree (v1.3.7) has no line number for closing braces, but its tokens do. The parser pairs `{` with `}` in the token stream, where braces inside `;;` bodies, quoted strings and comments are already excluded.
+`end_line` is the line of the closing brace, so comments between two blocks belong to neither.
 
 ## 5. Deterministic IDs
 Grammar: `<kind>:<name>` joined by `.` along the parent chain. Names are kept exactly as written in the LookML.
@@ -82,12 +82,11 @@ Direction convention: **edge points from dependent to dependency** (`A -> B` mea
 | kind | source -> target | notes |
 |---|---|---|
 | `includes` | model -> view/dashboard | the model's includes reach the file that defines it |
-| `extends` | view/explore/dashboard -> parent; **also field -> parent field** (and tile -> parent tile) for every inherited or overridden field | `ordinal` = position in `extends: [a,b]` list. Field-level edges make impact propagate: changing a parent field impacts every child copy that does not override it. `attrs.overrides` lists the parameters whose parent value is no longer used; those stop the chain ([diff](diff.md)). A parameter that inserts `${EXTENDED}` still contains the parent's value, so it is not listed. |
-| `refines` | *(reserved, not emitted in v0.x)* | Refinements are recorded as `extra_locations` on the refined node, not as edges. |
+| `extends` | view/explore/dashboard -> parent; **also field -> parent field** (and tile -> parent tile) for every inherited or overridden field | `ordinal` = position in `extends: [a,b]` list. Field-level edges make impact propagate: changing a parent field impacts every child copy that does not override it. `attrs.overrides` lists the parameters whose parent value is no longer used; those stop the chain ([changes](../usage/commands.md#how-changes-are-worked-out)). A parameter that inserts `${EXTENDED}` still contains the parent's value, so it is not listed. |
 | `joins` | explore -> its base view; explore -> join node; join node -> view (`from`/name) | `relationship`, `join_type` and `sql_hash` are on the join node |
 | `derives_from` | view -> `table` ; pdt -> pdt/view/explore (`explore_source`) ; generated field -> group | `attrs.implicit: true` when the view has no `sql_table_name`, so its own name is the table. `attrs.conditional: true`: only inside a Liquid branch |
-| `references` | field/set/view/join/explore -> field/set/view; explore/join -> join; view/explore/model -> datagroup; tile -> explore/join/field/dashboard filter; dashboard filter -> explore/field/dashboard filter | hard dependency, from `${}` in SQL or a parameter that names the target ([LookML rules](lookml-rules.md) §4, §5 and §10). Some never reach the SQL, such as `drill_fields`: `attrs.via` tells them apart. `attrs.via`: those parameters. `attrs.explores`: set when the link does not hold in every explore that uses the view. `attrs.in_sql_comment: true`: the reference is only in a SQL comment. `attrs.excluded: true`: the target is only named to leave it out (`-field`). `attrs.in_query: true`: the query of a tile uses the target |
-| `conditional_ref` | field/join/explore/view -> field/view | Liquid references, and `${}` inside a Liquid branch ([LookML rules](lookml-rules.md) §6). Same attrs as `references` |
+| `references` | field/set/view/join/explore -> field/set/view; explore/join -> join; view/explore/model -> datagroup; tile -> explore/join/field/dashboard filter; dashboard filter -> explore/field/dashboard filter | hard dependency, from `${}` in SQL or a parameter that names the target ([LookML rules](lookml-rules.md) [derived tables](lookml-rules.md#derived-tables-pdts-ndts), [references](lookml-rules.md#references-) and [sets](lookml-rules.md#sets-field-lists-and-datagroups)). Some never reach the SQL, such as `drill_fields`: `attrs.via` tells them apart. `attrs.via`: those parameters. `attrs.explores`: set when the link does not hold in every explore that uses the view. `attrs.in_sql_comment: true`: the reference is only in a SQL comment. `attrs.excluded: true`: the target is only named to leave it out (`-field`). `attrs.in_query: true`: the query of a tile uses the target |
+| `conditional_ref` | field/join/explore/view -> field/view | Liquid references, and `${}` inside a Liquid branch ([LookML rules](lookml-rules.md#liquid-and-conditional-references)). Same attrs as `references` |
 
 An edge found in several places keeps the first in `source_location` and the rest in `extra_locations`.
 
@@ -99,8 +98,5 @@ Unresolved targets: `resolved: false`, target = `unresolved:*` node, plus diagno
 ```
 Codes defined in [LookML rules](lookml-rules.md).
 
-## 8. Design notes
-- Refinements are location metadata, not edges, to keep the graph readable.
-- Every field is always a node in the JSON; the UI collapses or filters.
-- View and explore ids are model-scoped because Looker only requires their names to be unique [within a model](https://docs.cloud.google.com/looker/docs/reference/param-view-view), and because each model can include different refinements. A view used by two models is therefore two nodes with the same `source_location`. Selectors use `model:name`, or the name alone to match every model ([commands](commands.md)).
-- A view or explore that no model includes cannot be used in Looker. It gets no node, and its file is listed as `LKML-I002`.
+## 8. Why there are two nodes for one view
+View and explore ids are model-scoped because Looker only requires their names to be unique [within a model](https://docs.cloud.google.com/looker/docs/reference/param-view-view), and because each model can include different refinements. A view used by two models is therefore two nodes with the same `source_location`. Refinements are recorded on the refined node as `extra_locations`, not as edges. A view or explore that no model includes cannot be used in Looker: it gets no node, and its file is listed as `LKML-I002`.

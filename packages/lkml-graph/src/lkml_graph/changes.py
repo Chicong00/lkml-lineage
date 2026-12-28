@@ -1,4 +1,4 @@
-"""The comparison of two graphs as a graph for the editor (docs/designs/lineage.md section 4)."""
+"""The comparison of two graphs as a graph for the editor."""
 
 from __future__ import annotations
 

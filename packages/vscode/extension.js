@@ -1,7 +1,7 @@
 // @ts-check
 'use strict';
 
-// Shows the lineage of what the cursor is on, and the changes of the branch (docs/designs/lineage.md)
+// Shows the lineage of what the cursor is on, and the changes of the branch
 
 const crypto = require('crypto');
 const vscode = require('vscode');
