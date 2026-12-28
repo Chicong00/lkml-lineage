@@ -159,7 +159,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         return _run(args.project or find_project(Path.cwd()), args)
     except UnclearNameError as error:
-        _log(f"error: {error}")
+        print(f"error: {error}", file=sys.stderr)  # several lines, each already safe
         return EXIT_USAGE
     except ProjectError as error:
         _log(f"error: {error}")
@@ -321,4 +321,5 @@ def _name_and_path(value: str) -> tuple[str, Path]:
 
 def _log(message: str) -> None:
     # stdout is for data only (docs/designs/commands.md)
-    print("\n".join(map(printable, message.split("\n"))), file=sys.stderr)
+    # One line: a name in the message cannot start another one
+    print(printable(message), file=sys.stderr)

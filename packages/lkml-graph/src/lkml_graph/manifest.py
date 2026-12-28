@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -59,16 +60,29 @@ Dependency = LocalDependency | RemoteDependency
 class Manifest:
     dependencies: dict[str, Dependency] = field(default_factory=dict)
     readable: bool = True
+    broken: str = MANIFEST  # the file that could not be read, when not readable
+
+
+def leaves_project(root: Path, name: str) -> bool:
+    """Whether the file is a link to outside the project. ``root`` is a resolved folder.
+
+    Such a link could lead to any file on this computer, also one that never ends.
+    """
+    return not Path(os.path.realpath(root / name)).is_relative_to(root)
 
 
 def read_manifest(root: Path) -> Manifest:
     """Read the manifest of the project at ``root``. A project without one imports nothing."""
+    if leaves_project(root, MANIFEST):
+        return Manifest(readable=False)
     if not (root / MANIFEST).is_file():
         return Manifest()
     parsed = parse_file(root / MANIFEST, root)
     if parsed.diagnostics:
         return Manifest(readable=False)
     locked: dict[str, tuple[str | None, str | None]] = {}
+    if leaves_project(root, LOCK):
+        return Manifest(readable=False, broken=LOCK)
     if (root / LOCK).is_file():
         lock = parse_file(root / LOCK, root)
         if lock.diagnostics:

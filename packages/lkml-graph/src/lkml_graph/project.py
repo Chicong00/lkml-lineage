@@ -12,7 +12,14 @@ from pathlib import Path
 
 from lkml_graph import deps
 from lkml_graph.cache import ParseCache
-from lkml_graph.manifest import LOCK, MANIFEST, Dependency, Manifest, read_manifest
+from lkml_graph.manifest import (
+    LOCK,
+    MANIFEST,
+    Dependency,
+    Manifest,
+    leaves_project,
+    read_manifest,
+)
 from lkml_graph.model import Diagnostic, ProjectError, Severity
 from lkml_graph.parser import DASHBOARD_ENDING, ListParam, Param, ParsedFile, parse_file
 
@@ -164,7 +171,7 @@ class _Loader:
             if not file.is_old_format:
                 self._parse(file)
         if source.manifest.readable is False:
-            self._parse(_File(source, MANIFEST))
+            self._parse(_File(source, source.manifest.broken))
 
         models: list[Model] = []
         for file in files:
@@ -173,6 +180,10 @@ class _Loader:
                 if any(m.name == name for m in models):
                     self._report("LKML-E003", file.name, 1, f"Model '{name}' is defined twice")
                 models.append(Model(name, file.name, *self._collect(file)))
+        # A broken manifest of an imported project shows where it is used, but a link is reported
+        for imported in self.sources.values():
+            if leaves_project(imported.root, imported.manifest.broken):
+                self._parse(_File(imported, imported.manifest.broken))
         if self.missing:
             raise MissingDependenciesError(tuple(self.missing.values()))
 
@@ -261,7 +272,8 @@ class _Loader:
 
     def _import(self, source: _Source, name: str) -> _Source | None:
         if not source.manifest.readable:
-            raise _IncludeError(f"Cannot import '{name}' because {MANIFEST} has an error")
+            broken = source.manifest.broken
+            raise _IncludeError(f"Cannot import '{name}' because {broken} has an error")
         dependency = source.manifest.dependencies.get(name)
         if dependency is None:
             raise _IncludeError(f"Imported project '{name}' is not listed in {MANIFEST}")
@@ -290,7 +302,7 @@ class _Loader:
                 message = "The old YAML format of LookML is not supported"
                 error = Diagnostic("LKML-E001", Severity.ERROR, file.name, 1, message)
                 parsed = ParsedFile(file.name, diagnostics=(error,))
-            elif _leaves_project(file):
+            elif leaves_project(file.source.root, file.path):
                 message = "A link that points outside the project is not read"
                 error = Diagnostic("LKML-E001", Severity.ERROR, file.name, 1, message)
                 parsed = ParsedFile(file.name, diagnostics=(error,))
@@ -305,12 +317,6 @@ class _Loader:
     def _report(self, code: str, file: str, line: int, message: str) -> None:
         severity = {"E": Severity.ERROR, "W": Severity.WARNING, "I": Severity.INFO}[code[5]]
         self.diagnostics.add(Diagnostic(code, severity, file, line, message))
-
-
-def _leaves_project(file: _File) -> bool:
-    """A link could lead to any file on this computer, also one that never ends."""
-    path = Path(os.path.realpath(file.source.root / file.path))
-    return not path.is_relative_to(file.source.root)
 
 
 def _find_files(root: Path) -> tuple[str, ...]:

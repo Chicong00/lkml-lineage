@@ -113,7 +113,8 @@ def _git(dependency: RemoteDependency, folder: Path, *args: str) -> None:
         raise ProjectError("git is not installed or not on PATH") from error
     if result.returncode != 0:
         # The address may contain a token
-        reason = result.stderr.strip().replace(dependency.url, "<address>")
+        lines = result.stderr.strip().replace(dependency.url, "<address>")
+        reason = "; ".join(lines.splitlines())
         raise ProjectError(f"Cannot download imported project '{dependency.name}': {reason}")
 
 
