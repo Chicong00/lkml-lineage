@@ -101,19 +101,26 @@ def find_project(start: Path) -> Path:
     return start
 
 
-def install_dependencies(root: Path) -> list[str]:
-    """Download every imported project that is needed, and return the names of the new ones."""
+def install_dependencies(root: Path) -> tuple[list[str], list[Diagnostic]]:
+    """Download every imported project that is needed.
+
+    Returns the names of the new ones, and why a manifest or lock file could not be read.
+    """
     installed: list[str] = []
     while True:
         try:
-            load_project(root)
+            project = load_project(root)
         except MissingDependenciesError as missing:
             # A downloaded project can import others, so load again until nothing is missing
             for dependency in missing.dependencies:
                 deps.download(dependency)
                 installed.append(dependency.name)
         else:
-            return installed
+            manifests = {start + name for start in project.folders for name in (MANIFEST, LOCK)}
+            unread = [
+                d for d in project.diagnostics if d.code == "LKML-E001" and d.file in manifests
+            ]
+            return installed, unread
 
 
 @dataclass(frozen=True)

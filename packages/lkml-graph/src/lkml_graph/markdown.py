@@ -212,4 +212,5 @@ def _cell(text: str, *, code: bool = False) -> str:
 
 def _escape(text: str) -> str:
     """Mermaid reads these characters as its own, but not as a number."""
-    return re.sub(r"[^\w .,:()\-+]", lambda match: f"#{ord(match[0])};", text)
+    # A number for a control character would be turned back into it, so it is made visible first
+    return re.sub(r"[^\w .,:()\-+]", lambda match: f"#{ord(match[0])};", printable(text))

@@ -25,7 +25,7 @@ The command line and its exit codes. All commands accept `--project <dir>` (defa
 ## 2. Commands
 **`lkml-graph scan [--project DIR] [--out graph.json] [--strict]`**: build the canonical graph ([graph](graph.md)), then list every problem as `file:line: severity code: message` and count nodes and links. `--out -` writes only the JSON to stdout. Files that did not change since the last scan are read from the cache (§5), which never changes the result; `--no-cache` turns it off.
 
-**`lkml-graph deps [--local NAME=PATH]`**: download the projects that `manifest.lkml` imports, at the exact commit recorded in `manifest_lock.lkml`, into the user-level cache ([LookML rules](lookml-rules.md) §2). `--local` records the folder of a `local_dependency`, which has no address in the manifest. This is the only command that uses the network. Any command that needs a missing project stops with exit code 3 and says to run `deps`.
+**`lkml-graph deps [--local NAME=PATH]`**: download the projects that `manifest.lkml` imports, at the exact commit recorded in `manifest_lock.lkml`, into the user-level cache ([LookML rules](lookml-rules.md) §2). `--local` records the folder of a `local_dependency`, which has no address in the manifest. When a manifest or lock file cannot be read, for example because it links to outside the project, `deps` warns which one and why. This is the only command that uses the network. Any command that needs a missing project stops with exit code 3 and says to run `deps`.
 
 **`lkml-graph select <selector...> [--format json|text|mermaid] [--kinds ...] [--edges references,extends,...] [--no-conditional]`** — print nodes/edges matching the selector (§3). Default text output is a list of node ids.
 

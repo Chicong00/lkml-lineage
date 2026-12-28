@@ -298,10 +298,15 @@ def _run_deps(root: Path, local: list[tuple[str, Path]]) -> int:
     _log(f"Project: {root}")
     for name, folder in local:
         deps.set_local_folder(root, name, folder)
-    installed = install_dependencies(root)
+    installed, unread = install_dependencies(root)
     for name in installed:
         _log(f"Downloaded {name}")
-    if not installed:
+    for problem in unread:
+        _log(
+            f"warning: {problem.file} was not read, so what it imports is not downloaded: "
+            f"{problem.message}"
+        )
+    if not installed and not unread:
         _log("Nothing to download")
     return EXIT_OK
 

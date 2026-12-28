@@ -57,7 +57,7 @@ def _other_names(node: Node, label: Labels) -> tuple[str, str]:
 def _list(problem: str, hint: str, names: Iterable[str]) -> str:
     shown = list(names)
     if not shown:
-        return problem
+        return printable(problem)
     lines = [f"  {name}" for name in shown[:SUGGESTIONS]]
     if len(shown) > SUGGESTIONS:
         lines.append(f"  and {len(shown) - SUGGESTIONS} more")
