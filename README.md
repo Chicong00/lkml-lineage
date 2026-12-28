@@ -87,7 +87,7 @@ Open your LookML project in Claude Code, Codex or Cursor and paste:
 Set up lkml-graph (https://github.com/Chicong00/LookML-Lineage-CLI) and show me what my LookML changes affect.
 
 1. Check that `git` and `uv` are installed. If one is missing, tell me how to install it and wait.
-2. Run `uv tool install "git+https://github.com/Chicong00/LookML-Lineage-CLI#subdirectory=packages/lkml-graph"`.
+2. Run `uv tool install "git+https://github.com/Chicong00/LookML-Lineage-CLI@v0.1.0#subdirectory=packages/lkml-graph"`.
 3. In this project, run `lkml-graph scan` and summarize the problems that are already there.
 4. Run `lkml-graph diff --base main` (use my main branch if it has another name) and show me what is changed, broken and affected.
 5. Don't change any LookML.
@@ -100,7 +100,7 @@ Set up lkml-graph (https://github.com/Chicong00/LookML-Lineage-CLI) and show me 
 You need [Git](https://git-scm.com/downloads) and [uv](https://docs.astral.sh/uv/getting-started/installation/). Then run:
 
 ```sh
-uv tool install "git+https://github.com/Chicong00/LookML-Lineage-CLI#subdirectory=packages/lkml-graph"
+uv tool install "git+https://github.com/Chicong00/LookML-Lineage-CLI@v0.1.0#subdirectory=packages/lkml-graph"
 ```
 
 For step-by-step instructions on Windows, macOS and Linux, and for updating and removing, see [Install](docs/usage/install.md).

@@ -15,7 +15,7 @@ In VS Code:
 | Message | What to do |
 |---|---|
 | `The program lkml-graph was not found` | [Install it](install.md), then click **Restart**. If it is installed, put its full path in the setting `lkmlGraph.enginePath` |
-| `This version of lkml-graph is too old` | Run `uv tool upgrade lkml-graph`, then click **Restart** |
+| `This version of lkml-graph is too old` | [Install the newest release](install.md#update), then click **Restart** |
 | `lkml-graph stopped` | The message ends with the reason. Click **Restart**. All messages are in the **Output** panel, under **LookML Lineage** |
 | `No model includes this file` | Looker does not use the file either, until a model includes it |
 | `Cannot be read, so changes in it are missing here` | Fix the file: `lkml-graph scan` shows the line with the error |
