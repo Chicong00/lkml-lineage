@@ -13,8 +13,6 @@
 
 <!-- Demo clip goes here -->
 
-## In VS Code and Cursor
-
 The extension on a made-up bakery project. Click a picture to see it full size.
 
 <table>
