@@ -11,17 +11,30 @@
   <a href="docs/README.md">Docs</a> · <a href="#quickstart">Quickstart</a> · <a href="#what-it-looks-like">Example</a> · <a href="#what-it-covers">Coverage</a> · <a href="#how-lkml-lineage-works">How it works</a> · <a href="#faq">FAQ</a>
 </p>
 
-<p align="center">
-  <img src="docs/images/vscode-changes.png" alt="The Changes tab: a modified and a deleted field, the broken join, and the affected measure and dashboard tile" width="900">
-</p>
+<!-- Demo clip goes here -->
 
-<p align="center"><i><b>What a change affects</b>, in the VS Code extension, on a made-up bakery project.</i></p>
+## In VS Code and Cursor
 
-<p align="center">
-  <img src="docs/images/vscode-lineage.png" alt="The Lineage tab: the tables, views, joins and dashboard around the explore orders" width="900">
-</p>
+The extension on a made-up bakery project. Click a picture to see it full size.
 
-<p align="center"><i><b>What an object uses and what uses it</b>: here, an explore.</i></p>
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/images/vscode-changes.png"><img src="docs/images/vscode-changes.png" alt="The Changes tab: a modified and a deleted field, the broken join, and the affected measure and dashboard tile"></a>
+      <br><br>
+      <b><a href="docs/usage/vscode.md#see-what-your-changes-affect">What a change affects</a></b>
+      <br>
+      What you changed, what broke and what is affected, before you push. Click an object to see how the change gets there.
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/images/vscode-lineage.png"><img src="docs/images/vscode-lineage.png" alt="The Lineage tab: the tables, views, joins and dashboard around the explore orders"></a>
+      <br><br>
+      <b><a href="docs/usage/vscode.md#see-the-lineage">Lineage at your cursor</a></b>
+      <br>
+      What an object uses and what uses it, here for an explore. Click an object to open its code.
+    </td>
+  </tr>
+</table>
 
 ## What is lkml-lineage?
 
@@ -207,13 +220,6 @@ flowchart LR
 | **Where you use it** | Command line, VS Code panel, JSON, and text for a pull request | Run inside Looker |
 
 Where Looker's documentation does not say what some code means, lkml-lineage reports it instead of guessing: see the [LookML rules](docs/reference/lookml-rules.md).
-
-## Status
-
-This is an early version:
-
-- The commands and the VS Code extension work. The extension is not in the Marketplace yet: you [install it from a file](docs/usage/vscode.md#install).
-- Its tests run on Windows, macOS and Linux, but it has not been used on Windows, or on a large real project.
 
 ## FAQ
 
