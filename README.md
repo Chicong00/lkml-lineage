@@ -8,14 +8,33 @@
 <p align="center"><b>Open-source lineage for LookML: see what depends on what, and what a change affects</b></p>
 
 <p align="center">
-  <a href="docs/usage/README.md">Docs</a> · <a href="#quickstart">Quickstart</a> · <a href="#what-it-looks-like">Example</a> · <a href="#how-lkml-lineage-works">How it works</a> · <a href="#faq">FAQ</a>
+  <a href="docs/README.md">Docs</a> · <a href="#quickstart">Quickstart</a> · <a href="#what-it-looks-like">Example</a> · <a href="#what-it-covers">Coverage</a> · <a href="#how-lkml-lineage-works">How it works</a> · <a href="#faq">FAQ</a>
 </p>
 
-<p align="center">
-  <img src="docs/images/vscode-lineage.png" alt="The lineage panel: the tables, views, joins and dashboard around the explore orders" width="900">
-</p>
+<!-- Demo clip goes here -->
 
-<p align="center"><i>The lineage panel of the VS Code extension, on a made-up bakery project.</i></p>
+## In VS Code and Cursor
+
+The extension on a made-up bakery project. Click a picture to see it full size.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/images/vscode-changes.png"><img src="docs/images/vscode-changes.png" alt="The Changes tab: a modified and a deleted field, the broken join, and the affected measure and dashboard tile"></a>
+      <br><br>
+      <b><a href="docs/usage/vscode.md#see-what-your-changes-affect">What a change affects</a></b>
+      <br>
+      What you changed, what broke and what is affected, before you push. Click an object to see how the change gets there.
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/images/vscode-lineage.png"><img src="docs/images/vscode-lineage.png" alt="The Lineage tab: the tables, views, joins and dashboard around the explore orders"></a>
+      <br><br>
+      <b><a href="docs/usage/vscode.md#see-the-lineage">Lineage at your cursor</a></b>
+      <br>
+      What an object uses and what uses it, here for an explore. Click an object to open its code.
+    </td>
+  </tr>
+</table>
 
 ## What is lkml-lineage?
 
@@ -113,7 +132,16 @@ In the folder of your LookML project:
 lkml-lineage scan
 ```
 
-It lists problems that are already in the project, such as links to fields that don't exist. This step is optional: `diff` reads the project itself.
+It lists problems that are already in the project, such as links to fields that don't exist, then counts what it found. For example:
+
+```text
+orders.view.lkml:5: warning LKML-W001: 'cost' is a broken link: there is no field 'cost' in 'orders'
+Nodes: 13 (4 dimension, 2 explore, 2 measure, 1 model, 1 table, 1 unresolved, 2 view)
+Links: 13 (2 derives_from, 2 includes, 2 joins, 7 references)
+Problems: 1 (1 warning)
+```
+
+This step is optional: `diff` reads the project itself.
 
 #### 3. See what your change affects
 
@@ -121,7 +149,26 @@ It lists problems that are already in the project, such as links to fields that 
 lkml-lineage diff --base main
 ```
 
-Run it again whenever you want, after saving your files. Install once, and nothing else has to be repeated.
+For the change in [What it looks like](#what-it-looks-like), it prints:
+
+```text
+2 changed, 1 broken link, 2 affected
+
+Changed:
+  orders.amount  modified: sql  [orders.view.lkml:3]
+  orders.cost  deleted  [orders.view.lkml:4]
+
+Broken links:
+  orders.margin > orders.cost  [orders.view.lkml:5]
+
+Affected:
+  orders.amount > orders.total_revenue > customer_facts.lifetime_value  [customer_facts.view.lkml:9]
+  orders.amount > orders.total_revenue  [orders.view.lkml:4]
+
+Explores: customer_facts, orders
+```
+
+Run it again whenever you want, after saving your files.
 
 #### 4. Add it to a pull request
 
@@ -133,6 +180,10 @@ lkml-lineage diff --base main --format markdown --out lineage.md
 
 Paste the content of `lineage.md` into the description of the pull request. See [Pull requests](docs/usage/pull-requests.md).
 
+#### 5. See it in VS Code or Cursor (optional)
+
+Download `lkml-lineage-0.2.0.vsix` from the [release](https://github.com/Chicong00/lkml-lineage/releases/tag/v0.2.0), then run **Extensions: Install from VSIX...** from the Command Palette. See [VS Code](docs/usage/vscode.md).
+
 ## Key features
 
 - **Impact of a change**: compare your work with `main` and see every changed, broken and affected object, with the path between them. Saving your files is enough: you don't need to commit or push.
@@ -140,8 +191,6 @@ Paste the content of `lineage.md` into the description of the pull request. See 
 - **Ready for pull requests**: one command writes a graph and tables as text. Paste it into a pull request, and GitHub shows the graph as a picture.
 - **Readable by AI reviewers**: the same text contains every name, file and line, so Copilot and other agents can use it.
 - **Lineage as code**: the whole graph is one JSON file with a documented [format](docs/reference/graph.md).
-- **No guessing**: the rules come from Looker's documentation. Where it doesn't say what some code means, the tool reports that.
-- **Local**: it reads files on your computer. No Looker access, no API key.
 
 ## How lkml-lineage works
 
@@ -172,13 +221,6 @@ flowchart LR
 
 Where Looker's documentation does not say what some code means, lkml-lineage reports it instead of guessing: see the [LookML rules](docs/reference/lookml-rules.md).
 
-## Status
-
-This is an early version:
-
-- The commands and the VS Code extension work. The extension is not in the Marketplace yet: you [build it once](docs/usage/vscode.md#install).
-- It has not been tried on Windows or on a large real project.
-
 ## FAQ
 
 <details>
@@ -194,12 +236,6 @@ Looker's validators find errors. lkml-lineage also shows what a working change r
 </details>
 
 <details>
-<summary><b>Does it need access to Looker?</b></summary>
-
-No. It reads the LookML files in your folder and the history in Git. That is also why Looks and user-defined dashboards are not included: they are stored in Looker, not in the code.
-</details>
-
-<details>
 <summary><b>Does my code leave my computer?</b></summary>
 
 No. Only `lkml-lineage deps` uses the network, to download projects that yours imports. A cache on your computer contains your LookML, including SQL: see [Your data](docs/usage/commands.md#your-data).
@@ -211,22 +247,9 @@ No. Only `lkml-lineage deps` uses the network, to download projects that yours i
 The graph and the tables are plain text, so it can read them. Paste them into the pull request description before you ask for a review: see [Copilot code review](docs/usage/pull-requests.md#copilot-code-review).
 </details>
 
-<details>
-<summary><b>What does it do when it isn't sure?</b></summary>
-
-It says so. Code that Looker's documentation doesn't explain gets an information message and no link, so the graph doesn't contain guesses.
-</details>
-
-<details>
-<summary><b>Can it change my project?</b></summary>
-
-No. It never writes to your LookML files, branches or commits. It only writes the output file you name, and its cache.
-</details>
-
 ## Learn more
 
-- [Usage](docs/usage/README.md): install, commands, pull requests, problems
-- [Reference](docs/README.md#reference): the LookML rules and the graph format
+- [Documentation](docs/README.md): install, commands, pull requests, problems, LookML rules and the graph format
 - [DEVELOPMENT.md](DEVELOPMENT.md): work on lkml-lineage itself
 - [SECURITY.md](SECURITY.md): report a security problem
 - [Issues](https://github.com/Chicong00/lkml-lineage/issues): questions and problems. They are public, so don't include LookML or names from your company
