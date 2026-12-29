@@ -1,14 +1,14 @@
 {
-  "name": "lkml-graph",
+  "name": "lkml-lineage",
   "displayName": "LookML Lineage",
   "description": "Lineage of the LookML model, explore, view, field or dashboard at your cursor.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "publisher": "chicong00",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Chicong00/LookML-Lineage-CLI.git",
+    "url": "https://github.com/Chicong00/lkml-lineage.git",
     "directory": "packages/vscode"
   },
   "engines": { "vscode": "^1.90.0" },
@@ -20,41 +20,41 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": false,
-      "description": "It starts the lkml-graph program on your computer."
+      "description": "It starts the lkml-lineage program on your computer."
     },
     "virtualWorkspaces": false
   },
   "contributes": {
     "viewsContainers": {
-      "panel": [{ "id": "lkmlGraph", "title": "LookML Lineage", "icon": "$(type-hierarchy)" }]
+      "panel": [{ "id": "lkmlLineage", "title": "LookML Lineage", "icon": "$(type-hierarchy)" }]
     },
     "views": {
-      "lkmlGraph": [
-        { "id": "lkmlGraph.lineage", "name": "Lineage", "type": "webview", "icon": "$(type-hierarchy)" }
+      "lkmlLineage": [
+        { "id": "lkmlLineage.lineage", "name": "Lineage", "type": "webview", "icon": "$(type-hierarchy)" }
       ]
     },
     "commands": [
       {
-        "command": "lkmlGraph.show",
+        "command": "lkmlLineage.show",
         "title": "Show Lineage",
         "category": "LookML Lineage",
         "icon": "$(type-hierarchy)"
       },
-      { "command": "lkmlGraph.restart", "title": "Restart", "category": "LookML Lineage" }
+      { "command": "lkmlLineage.restart", "title": "Restart", "category": "LookML Lineage" }
     ],
     "menus": {
       "editor/title": [
-        { "command": "lkmlGraph.show", "group": "navigation", "when": "resourceExtname == .lkml || resourceFilename =~ /\\.dashboard\\.lookml$/" }
+        { "command": "lkmlLineage.show", "group": "navigation", "when": "resourceExtname == .lkml || resourceFilename =~ /\\.dashboard\\.lookml$/" }
       ]
     },
     "configuration": {
       "title": "LookML Lineage",
       "properties": {
-        "lkmlGraph.enginePath": {
+        "lkmlLineage.enginePath": {
           "type": "string",
           "default": "",
           "scope": "machine",
-          "description": "Full path of the lkml-graph program. Leave it empty to find it by itself."
+          "description": "Full path of the lkml-lineage program. Leave it empty to find it by itself."
         }
       }
     }

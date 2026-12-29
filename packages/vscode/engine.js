@@ -1,7 +1,7 @@
 // @ts-check
 'use strict';
 
-// Starts `lkml-graph serve --stdio` and asks it questions
+// Starts `lkml-lineage serve --stdio` and asks it questions
 
 const { spawn } = require('child_process');
 const os = require('os');
@@ -23,8 +23,8 @@ class Engine {
   /** @param {string} configured the setting, or '' @param {(text: string) => void} log */
   constructor(configured, log) {
     // uv installs into this folder, which is not always on the PATH that VS Code sees
-    const installed = path.join(os.homedir(), '.local', 'bin', 'lkml-graph');
-    this.programs = configured ? [configured] : ['lkml-graph', installed];
+    const installed = path.join(os.homedir(), '.local', 'bin', 'lkml-lineage');
+    this.programs = configured ? [configured] : ['lkml-lineage', installed];
     this.log = log;
     /** @type {Promise<void> | null} */
     this.started = null;
@@ -70,7 +70,7 @@ class Engine {
         this.process = null;
       }
     }
-    throw problem ?? new EngineError('The program lkml-graph was not found on this computer.', 'install');
+    throw problem ?? new EngineError('The program lkml-lineage was not found on this computer.', 'install');
   }
 
   /** @param {string} program @returns {Promise<boolean>} false when the program does not exist */
@@ -149,7 +149,7 @@ class Engine {
 }
 
 function tooOld() {
-  return new EngineError('This version of lkml-graph is too old for the extension.', 'update');
+  return new EngineError('This version of lkml-lineage is too old for the extension.', 'update');
 }
 
 /** @param {string} program @param {number | null} code @param {string} errors */

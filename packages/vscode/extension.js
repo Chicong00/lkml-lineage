@@ -7,8 +7,8 @@ const crypto = require('crypto');
 const vscode = require('vscode');
 const { Engine, EngineError } = require('./engine');
 
-const VIEW = 'lkmlGraph.lineage';
-const GUIDE = 'https://github.com/Chicong00/LookML-Lineage-CLI/blob/main/docs/usage/install.md';
+const VIEW = 'lkmlLineage.lineage';
+const GUIDE = 'https://github.com/Chicong00/lkml-lineage/blob/main/docs/usage/install.md';
 const HINT = 'Put the cursor on a model, explore, view, field or dashboard.';
 
 /** @param {vscode.ExtensionContext} context */
@@ -35,12 +35,12 @@ function activate(context) {
     }),
     vscode.window.onDidChangeActiveTextEditor(() => lineage.cursorMoved()),
     vscode.window.onDidChangeTextEditorSelection((event) => lineage.cursorMoved(event.kind)),
-    vscode.commands.registerCommand('lkmlGraph.show', () =>
+    vscode.commands.registerCommand('lkmlLineage.show', () =>
       vscode.commands.executeCommand(`${VIEW}.focus`, { preserveFocus: true })
     ),
-    vscode.commands.registerCommand('lkmlGraph.restart', () => lineage.restart()),
+    vscode.commands.registerCommand('lkmlLineage.restart', () => lineage.restart()),
     vscode.workspace.onDidChangeConfiguration((event) => {
-      if (event.affectsConfiguration('lkmlGraph')) lineage.restart();
+      if (event.affectsConfiguration('lkmlLineage')) lineage.restart();
     })
   );
 }
@@ -81,7 +81,7 @@ class Lineage {
   }
 
   newEngine() {
-    const configured = vscode.workspace.getConfiguration('lkmlGraph').get('enginePath', '');
+    const configured = vscode.workspace.getConfiguration('lkmlLineage').get('enginePath', '');
     return new Engine(configured, this.log);
   }
 

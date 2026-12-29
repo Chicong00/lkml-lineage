@@ -6,7 +6,7 @@ For people who work with LookML.
 
 | Guide | For |
 |---|---|
-| [install](usage/install.md) | Installing, updating and removing lkml-graph, on Windows, macOS and Linux. |
+| [install](usage/install.md) | Installing, updating and removing lkml-lineage, on Windows, macOS and Linux. |
 | [commands](usage/commands.md) | Checking a project, seeing what a change affects, imported projects, exit codes, and where your data is stored. |
 | [VS Code](usage/vscode.md) | Seeing the lineage of the object at your cursor. |
 | [pull requests](usage/pull-requests.md) | Adding the lineage to a GitHub pull request, and using it with Copilot. |

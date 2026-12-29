@@ -10,7 +10,7 @@ resolution-markers = [
 
 [manifest]
 members = [
-    "lkml-graph",
+    "lkml-lineage",
 ]
 
 [manifest.dependency-groups]
@@ -564,9 +564,9 @@ wheels = [
 ]
 
 [[package]]
-name = "lkml-graph"
-version = "0.1.0"
-source = { editable = "packages/lkml-graph" }
+name = "lkml-lineage"
+version = "0.2.0"
+source = { editable = "packages/lkml-lineage" }
 dependencies = [
     { name = "lkml" },
     { name = "pyyaml" },

@@ -6,7 +6,7 @@ The extension shows the lineage of the model, explore, view, field or dashboard 
 
 The extension is not in the Marketplace yet, so you build its `.vsix` file once. It works in VS Code and Cursor.
 
-1. [Install lkml-graph](install.md).
+1. [Install lkml-lineage](install.md).
 2. Install [Node.js](https://nodejs.org/) 22 or newer:
 
    | System | Command |
@@ -18,13 +18,13 @@ The extension is not in the Marketplace yet, so you build its `.vsix` file once.
 3. Open a new terminal and check the version with `node --version`.
 4. Download the code and build the file. These commands are the same on every system:
    ```sh
-   git clone --branch v0.1.0 https://github.com/Chicong00/LookML-Lineage-CLI
-   cd LookML-Lineage-CLI/packages/vscode
+   git clone --branch v0.2.0 https://github.com/Chicong00/lkml-lineage
+   cd lkml-lineage/packages/vscode
    npx @vscode/vsce package --no-dependencies
    ```
 5. In VS Code or Cursor, open the Command Palette (**Ctrl+Shift+P**, on macOS **Cmd+Shift+P**) and run **Extensions: Install from VSIX...**.
-6. Choose `lkml-graph-0.1.0.vsix` in the folder `packages/vscode`. You can share this file: others only need steps 1 and 5.
-7. If your project imports other projects, run `lkml-graph deps` once in its folder: see [imported projects](commands.md#imported-projects).
+6. Choose `lkml-lineage-0.2.0.vsix` in the folder `packages/vscode`. You can share this file: others only need steps 1 and 5.
+7. If your project imports other projects, run `lkml-lineage deps` once in its folder: see [imported projects](commands.md#imported-projects).
 
 ## See the lineage
 
@@ -72,4 +72,4 @@ Click **Changes**. It compares your files with the branch in **Compared with**, 
 
 Click an object to see how the change gets there. The same words are shown in the lineage. A change of only a label or a description is not listed, because nothing depends on it.
 
-To put the changes in a pull request, commit them, click **Copy for pull request** and paste the text in its description on GitHub. [`lkml-graph diff`](commands.md) writes the same text.
+To put the changes in a pull request, commit them, click **Copy for pull request** and paste the text in its description on GitHub. [`lkml-lineage diff`](commands.md) writes the same text.

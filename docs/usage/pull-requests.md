@@ -7,7 +7,7 @@ Add the lineage of a change to its GitHub pull request, so reviewers see what de
 1. Commit your changes. This format only compares commits.
 2. Write the text:
    ```sh
-   lkml-graph diff --base main --format markdown --out lineage.md
+   lkml-lineage diff --base main --format markdown --out lineage.md
    ```
 3. Open `lineage.md`, copy everything, and paste it into the **description** of the pull request. GitHub draws the graph.
 4. After new commits, run it again and replace the text. The first line names the commits it describes.

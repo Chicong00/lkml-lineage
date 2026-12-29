@@ -1,0 +1,484 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "lkml-lineage",
+  "description": "The lineage graph of a LookML project, as written by 'lkml-lineage scan --out'. An edge points from the thing that needs something to the thing it needs. New properties, kinds and attributes can be added without a new schema_version, so readers must ignore what they do not know. The rules behind the graph are in docs/reference/graph.md.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "tool_version",
+    "project",
+    "nodes",
+    "edges",
+    "diagnostics"
+  ],
+  "properties": {
+    "schema_version": {
+      "description": "Changes only when existing readers would break.",
+      "const": 1
+    },
+    "tool_version": {
+      "description": "Version of lkml-lineage that wrote the file.",
+      "type": "string"
+    },
+    "project": {
+      "type": "object",
+      "required": [
+        "root",
+        "manifest"
+      ],
+      "properties": {
+        "root": {
+          "description": "Always '.': every path is relative to the project folder.",
+          "const": "."
+        },
+        "manifest": {
+          "description": "Null when the project has no manifest.",
+          "enum": [
+            "manifest.lkml",
+            null
+          ]
+        }
+      }
+    },
+    "nodes": {
+      "description": "Sorted by id.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/node"
+      }
+    },
+    "edges": {
+      "description": "Sorted by source, kind, target and ordinal. There is at most one edge with the same source, kind and target.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/edge"
+      }
+    },
+    "diagnostics": {
+      "description": "Problems found in the project, sorted by file, line, code and message.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/diagnostic"
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "description": "Kinds and names joined along the parents, for example 'model:sales.view:orders.dimension:id'. It never contains a file name or line number. Names can contain dots, so use 'parent' and 'name' instead of splitting it.",
+      "type": "string",
+      "minLength": 1
+    },
+    "location": {
+      "description": "A place in the code. Both lines are included, and the first line is 1.",
+      "type": "object",
+      "required": [
+        "file",
+        "start_line",
+        "end_line"
+      ],
+      "properties": {
+        "file": {
+          "description": "Path with '/', relative to the project. A file of an imported project starts with '//name/'.",
+          "type": "string"
+        },
+        "start_line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "end_line": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "node": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "parent",
+        "origin",
+        "source_location",
+        "attrs"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "kind": {
+          "description": "What the node is. A newer version can add values: ignore the ones you do not know.",
+          "anyOf": [
+            {
+              "const": "model",
+              "description": "A model file."
+            },
+            {
+              "const": "explore",
+              "description": "An explore."
+            },
+            {
+              "const": "join",
+              "description": "A join of an explore. Its name is the one the view has inside that explore."
+            },
+            {
+              "const": "view",
+              "description": "A view, also one with a derived table that is not persistent."
+            },
+            {
+              "const": "pdt",
+              "description": "A view with a persistent derived table."
+            },
+            {
+              "const": "dimension",
+              "description": "A dimension, also one that a dimension group generates."
+            },
+            {
+              "const": "dimension_group",
+              "description": "A dimension group."
+            },
+            {
+              "const": "measure",
+              "description": "A measure."
+            },
+            {
+              "const": "filter",
+              "description": "A filter field."
+            },
+            {
+              "const": "parameter",
+              "description": "A parameter field."
+            },
+            {
+              "const": "set",
+              "description": "A set of fields."
+            },
+            {
+              "const": "datagroup",
+              "description": "A datagroup."
+            },
+            {
+              "const": "dashboard",
+              "description": "A LookML dashboard."
+            },
+            {
+              "const": "tile",
+              "description": "A tile of a dashboard: an entry of its 'elements'. Named '#2' when the second one has no name."
+            },
+            {
+              "const": "dashboard_filter",
+              "description": "A filter of a dashboard."
+            },
+            {
+              "const": "table",
+              "description": "A database table, named in sql_table_name."
+            },
+            {
+              "const": "unresolved",
+              "description": "The missing end of a broken link."
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "name": {
+          "description": "The name as written in the LookML. For a table, the whole sql_table_name.",
+          "type": "string"
+        },
+        "parent": {
+          "description": "Id of the node that contains this one. Null for models and tables.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "origin": {
+          "description": "Where the node comes from. A newer version can add values: ignore the ones you do not know.",
+          "anyOf": [
+            {
+              "const": "defined",
+              "description": "Written in the LookML."
+            },
+            {
+              "const": "inherited",
+              "description": "Only in a parent, and copied through extends. See attrs.inherited_from."
+            },
+            {
+              "const": "generated",
+              "description": "Made by Looker, like created_date from the dimension group 'created'."
+            },
+            {
+              "const": "unresolved",
+              "description": "Not found."
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "source_location": {
+          "description": "The definition. Null for tables and unresolved nodes.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/location"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "extra_locations": {
+          "description": "The refinements that change the definition. Left out when there are none.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/location"
+          },
+          "minItems": 1
+        },
+        "attrs": {
+          "$ref": "#/$defs/node_attrs"
+        }
+      }
+    },
+    "node_attrs": {
+      "description": "Details of a node. Each one is left out when it does not apply or is not written in the LookML.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "description": "The LookML type of a field, tile or dashboard filter.",
+          "type": "string"
+        },
+        "label": {
+          "description": "The label as written, which can contain Liquid. For a dashboard, tile or dashboard filter, its title.",
+          "type": "string"
+        },
+        "hidden": {
+          "type": "boolean"
+        },
+        "primary_key": {
+          "type": "boolean"
+        },
+        "sql_hash": {
+          "description": "Hash of all parameters that start with 'sql', with whitespace collapsed. It changes when the SQL changes.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{16}$"
+        },
+        "inherited_from": {
+          "description": "The field or set of the parent that an inherited one was copied from.",
+          "$ref": "#/$defs/id"
+        },
+        "timeframe": {
+          "description": "The timeframe of a generated dimension.",
+          "type": "string"
+        },
+        "interval": {
+          "description": "The interval of a generated dimension.",
+          "type": "string"
+        },
+        "derived_table_kind": {
+          "description": "'native' for a derived table with explore_source.",
+          "enum": [
+            "native",
+            "sql"
+          ]
+        },
+        "extension_required": {
+          "description": "The view or explore has 'extension: required', so it cannot be used by itself. Left out when it does not apply.",
+          "const": true
+        },
+        "relationship": {
+          "description": "The relationship of a join.",
+          "type": "string"
+        },
+        "join_type": {
+          "description": "The type of a join.",
+          "type": "string"
+        },
+        "interval_trigger": {
+          "description": "The rebuild schedule of a datagroup or derived table.",
+          "type": "string"
+        },
+        "max_cache_age": {
+          "description": "The max_cache_age of a datagroup.",
+          "type": "string"
+        },
+        "dynamic": {
+          "description": "The name of the table contains Liquid. Left out when it does not apply.",
+          "const": true
+        }
+      }
+    },
+    "edge": {
+      "type": "object",
+      "required": [
+        "source",
+        "target",
+        "kind",
+        "ordinal",
+        "resolved",
+        "source_location",
+        "attrs"
+      ],
+      "properties": {
+        "source": {
+          "description": "Id of the node that needs the target.",
+          "$ref": "#/$defs/id"
+        },
+        "target": {
+          "description": "Id of the node that is needed.",
+          "$ref": "#/$defs/id"
+        },
+        "kind": {
+          "description": "Why the source needs the target. A newer version can add values: ignore the ones you do not know.",
+          "anyOf": [
+            {
+              "const": "includes",
+              "description": "A model includes the file of a view."
+            },
+            {
+              "const": "extends",
+              "description": "A view or explore extends another one, or a field or set overrides or inherits the one of a parent."
+            },
+            {
+              "const": "joins",
+              "description": "An explore uses its own view or a join, or a join uses its view."
+            },
+            {
+              "const": "derives_from",
+              "description": "A view reads a table, another view or an explore, or a generated dimension belongs to its dimension group."
+            },
+            {
+              "const": "references",
+              "description": "The source names the target, in SQL or in another parameter. See attrs.via."
+            },
+            {
+              "const": "conditional_ref",
+              "description": "The source names the target in Liquid, so it depends on the query."
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "ordinal": {
+          "description": "For extends, the position in the list. A later parent wins.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "resolved": {
+          "description": "False when the target was not found. It is then an unresolved node.",
+          "type": "boolean"
+        },
+        "source_location": {
+          "description": "The first place where the link is written.",
+          "$ref": "#/$defs/location"
+        },
+        "extra_locations": {
+          "description": "Other places where the same link is written. Left out when there are none.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/location"
+          },
+          "minItems": 1
+        },
+        "attrs": {
+          "$ref": "#/$defs/edge_attrs"
+        }
+      }
+    },
+    "edge_attrs": {
+      "description": "Details of an edge. Each one is left out when it does not apply.",
+      "type": "object",
+      "properties": {
+        "via": {
+          "description": "The LookML parameters that contain the link, such as 'sql' or 'drill_fields'.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "explores": {
+          "description": "The only explores in which the link holds. Left out when it holds in every explore that uses the view.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "overrides": {
+          "description": "For extends between fields or sets: the parameters whose value in the parent is no longer used.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "implicit": {
+          "description": "The view has no sql_table_name, so Looker uses its name as the table. Left out when it does not apply.",
+          "const": true
+        },
+        "conditional": {
+          "description": "The link is only inside a Liquid branch. Left out when it does not apply.",
+          "const": true
+        },
+        "in_sql_comment": {
+          "description": "The link is only in a SQL comment. Left out when it does not apply.",
+          "const": true
+        },
+        "excluded": {
+          "description": "The target is only named to leave it out, as in '-field'. Left out when it does not apply.",
+          "const": true
+        },
+        "in_query": {
+          "description": "The link is from a tile to something its query uses. Left out when it does not apply.",
+          "const": true
+        }
+      }
+    },
+    "diagnostic": {
+      "type": "object",
+      "required": [
+        "code",
+        "severity",
+        "file",
+        "line",
+        "message"
+      ],
+      "properties": {
+        "code": {
+          "description": "Listed in docs/reference/lookml-rules.md.",
+          "type": "string",
+          "pattern": "^LKML-[EWI][0-9]{3}$"
+        },
+        "severity": {
+          "enum": [
+            "error",
+            "warning",
+            "info"
+          ]
+        },
+        "file": {
+          "description": "Path as in a location.",
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "message": {
+          "description": "Text for people. It can change in any version, so use the code instead.",
+          "type": "string"
+        }
+      }
+    }
+  }
+}

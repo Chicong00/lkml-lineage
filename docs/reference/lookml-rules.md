@@ -1,8 +1,8 @@
 # LookML rules
 
-How lkml-graph reads LookML: `include`, `extends`, refinements, derived tables, references, Liquid and dashboards. Rules that describe how Looker behaves link to the documentation page that says so. Where the documentation does not say what some code means, lkml-graph does not guess: it reports it.
+How lkml-lineage reads LookML: `include`, `extends`, refinements, derived tables, references, Liquid and dashboards. Rules that describe how Looker behaves link to the documentation page that says so. Where the documentation does not say what some code means, lkml-lineage does not guess: it reports it.
 
-The fixed lists of Looker keywords behind these rules are in [looker_rules.py](../../packages/lkml-graph/src/lkml_graph/looker_rules.py), each with the page that defines it. A keyword that Looker adds later is not understood until it is added there: a new Liquid variable is reported as `I001`, but a new parameter that names a field is missed without a message.
+The fixed lists of Looker keywords behind these rules are in [looker_rules.py](../../packages/lkml-lineage/src/lkml_lineage/looker_rules.py), each with the page that defines it. A keyword that Looker adds later is not understood until it is added there: a new Liquid variable is reported as `I001`, but a new parameter that names a field is missed without a message.
 
 ## Problem codes
 Every failure becomes a diagnostic; the scan continues. Parse errors are per file: the file contributes no nodes, and one diagnostic `LKML-E001` is emitted with the line of the problem. [Exit codes](../usage/commands.md#exit-codes) are listed with the commands.
@@ -43,12 +43,12 @@ Every failure becomes a diagnostic; the scan continues. Parse errors are per fil
 **Our behavior:**
 - Files are collected depth first: a file's includes come before the file itself. Each file is collected once per model, at its first place in that order.
 - Wildcard matches are sorted so the output is always the same. If an object is refined in several files and a wildcard matching several files led to one of them, that refinement gets `W007`, because Looker does not define which one wins.
-- A file that is a link to somewhere outside its project is not read and gets `E001`, also `manifest.lkml` and `manifest_lock.lkml`. Then nothing can be imported through them. This is a rule of lkml-graph, not of Looker: the link could lead to any file on the computer.
+- A file that is a link to somewhere outside its project is not read and gets `E001`, also `manifest.lkml` and `manifest_lock.lkml`. Then nothing can be imported through them. This is a rule of lkml-lineage, not of Looker: the link could lead to any file on the computer.
 - An included model file is ignored and reported as `W006`, except when a wildcard in a model matches that model itself.
 - Files that include each other are reported as `W004` when both includes name the file directly. Wildcards often match back by accident, so those are not reported.
 - `**` must be a whole folder name (`/views/**/*.view`). Anything else is `E002`, because its meaning is not documented.
 
-**Imported projects** are downloaded by `lkml-graph deps` ([imported projects](../usage/commands.md#imported-projects)), never during a scan:
+**Imported projects** are downloaded by `lkml-lineage deps` ([imported projects](../usage/commands.md#imported-projects)), never during a scan:
 - The version of a `remote_dependency` is the commit in `manifest_lock.lkml`, or `ref` when that is a full commit SHA. With neither, or when the two files disagree, the command stops: we never pick a version.
 - Only `https://`, `ssh://` and `user@host:path` addresses are accepted, as in Looker. Git's other transports can run commands, and the address comes from the repository being scanned.
 - A `local_dependency` has no address. The user gives its folder with `--local NAME=PATH`.
