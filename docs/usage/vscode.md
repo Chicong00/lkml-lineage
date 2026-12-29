@@ -7,7 +7,7 @@ The extension shows the lineage of the model, explore, view, field or dashboard 
 The extension works in VS Code and Cursor. It is not in the Marketplace yet, so searching there does not find it: you install it from a file.
 
 1. [Install lkml-lineage](install.md).
-2. Download `lkml-lineage-0.2.0.vsix` from the [release page](https://github.com/Chicong00/lkml-lineage/releases/tag/v0.2.0).
+2. Download `lkml-lineage-0.2.1.vsix` from the [release page](https://github.com/Chicong00/lkml-lineage/releases/tag/v0.2.1).
 3. In VS Code or Cursor, open the Command Palette (**Ctrl+Shift+P**, on macOS **Cmd+Shift+P**) and run **Extensions: Install from VSIX...**.
 4. Choose the file you downloaded.
 5. If your project imports other projects, run `lkml-lineage deps` once in its folder: see [imported projects](commands.md#imported-projects).

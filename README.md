@@ -106,7 +106,7 @@ Open your LookML project in Claude Code, Codex or Cursor and paste:
 Set up lkml-lineage (https://github.com/Chicong00/lkml-lineage) and give me a first review of my LookML project.
 
 1. Check that `git` and `uv` are installed. If one is missing, tell me how to install it and wait.
-2. Run `uv tool install "git+https://github.com/Chicong00/lkml-lineage@v0.2.0#subdirectory=packages/lkml-lineage"`.
+2. Run `uv tool install "git+https://github.com/Chicong00/lkml-lineage@v0.2.1#subdirectory=packages/lkml-lineage"`.
 3. In this project, run `lkml-lineage scan`.
 4. Tell me how many objects and links it found. List the problems with their file and line, errors first, and don't fix them.
 5. Don't change any file in this project.
@@ -119,7 +119,7 @@ Set up lkml-lineage (https://github.com/Chicong00/lkml-lineage) and give me a fi
 You need [Git](https://git-scm.com/downloads) and [uv](https://docs.astral.sh/uv/getting-started/installation/). Then run:
 
 ```sh
-uv tool install "git+https://github.com/Chicong00/lkml-lineage@v0.2.0#subdirectory=packages/lkml-lineage"
+uv tool install "git+https://github.com/Chicong00/lkml-lineage@v0.2.1#subdirectory=packages/lkml-lineage"
 ```
 
 For step-by-step instructions on Windows, macOS and Linux, and for updating and removing, see [Install](docs/usage/install.md).
@@ -182,7 +182,7 @@ Paste the content of `lineage.md` into the description of the pull request. See 
 
 #### 5. See it in VS Code or Cursor (optional)
 
-Download `lkml-lineage-0.2.0.vsix` from the [release](https://github.com/Chicong00/lkml-lineage/releases/tag/v0.2.0), then run **Extensions: Install from VSIX...** from the Command Palette. See [VS Code](docs/usage/vscode.md).
+Download `lkml-lineage-0.2.1.vsix` from the [release](https://github.com/Chicong00/lkml-lineage/releases/tag/v0.2.1), then run **Extensions: Install from VSIX...** from the Command Palette. See [VS Code](docs/usage/vscode.md).
 
 ## Key features
 

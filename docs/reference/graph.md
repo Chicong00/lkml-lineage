@@ -16,7 +16,7 @@ The same format as a [JSON Schema](../../packages/lkml-lineage/src/lkml_lineage/
 ```json
 {
   "schema_version": 1,
-  "tool_version": "0.2.0",
+  "tool_version": "0.2.1",
   "project": { "root": ".", "manifest": "manifest.lkml|null" },
   "nodes": [ /* sorted by id */ ],
   "edges": [ /* sorted by (source, kind, target, ordinal) */ ],

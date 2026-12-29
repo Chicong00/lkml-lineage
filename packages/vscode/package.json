@@ -2,7 +2,7 @@
   "name": "lkml-lineage",
   "displayName": "LookML Lineage",
   "description": "See what depends on what in LookML, and what your change breaks or affects.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "publisher": "chicong00",
   "license": "Apache-2.0",
