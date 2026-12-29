@@ -4,27 +4,15 @@ The extension shows the lineage of the model, explore, view, field or dashboard 
 
 ## Install
 
-The extension is not in the Marketplace yet, so you build its `.vsix` file once. It works in VS Code and Cursor.
+The extension works in VS Code and Cursor. It is not in the Marketplace yet, so searching there does not find it: you install it from a file.
 
 1. [Install lkml-lineage](install.md).
-2. Install [Node.js](https://nodejs.org/) 22 or newer:
+2. Download `lkml-lineage-0.2.0.vsix` from the [release page](https://github.com/Chicong00/lkml-lineage/releases/tag/v0.2.0).
+3. In VS Code or Cursor, open the Command Palette (**Ctrl+Shift+P**, on macOS **Cmd+Shift+P**) and run **Extensions: Install from VSIX...**.
+4. Choose the file you downloaded.
+5. If your project imports other projects, run `lkml-lineage deps` once in its folder: see [imported projects](commands.md#imported-projects).
 
-   | System | Command |
-   |---|---|
-   | Windows (PowerShell) | `winget install --id=OpenJS.NodeJS.LTS -e` |
-   | macOS | `brew install node` |
-   | Linux | Follow the [Node.js download page](https://nodejs.org/en/download) |
-
-3. Open a new terminal and check the version with `node --version`.
-4. Download the code and build the file. These commands are the same on every system:
-   ```sh
-   git clone --branch v0.2.0 https://github.com/Chicong00/lkml-lineage
-   cd lkml-lineage/packages/vscode
-   npx @vscode/vsce package --no-dependencies
-   ```
-5. In VS Code or Cursor, open the Command Palette (**Ctrl+Shift+P**, on macOS **Cmd+Shift+P**) and run **Extensions: Install from VSIX...**.
-6. Choose `lkml-lineage-0.2.0.vsix` in the folder `packages/vscode`. You can share this file: others only need steps 1 and 5.
-7. If your project imports other projects, run `lkml-lineage deps` once in its folder: see [imported projects](commands.md#imported-projects).
+If you installed the extension when it was called `lkml-graph`, uninstall that one.
 
 ## See the lineage
 

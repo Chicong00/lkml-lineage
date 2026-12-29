@@ -19,6 +19,15 @@ code --extensionDevelopmentPath="$PWD/packages/vscode" <folder of a LookML proje
 
 The extension uses the installed `lkml-lineage`. To use your own version, put the path that `uv run which lkml-lineage` prints (Windows: `uv run where lkml-lineage`) in the setting `lkmlLineage.enginePath`. After a change, run **Developer: Reload Window**.
 
+## Release the extension
+
+In `packages/vscode`, build the file that people install, then attach it to the release:
+
+```sh
+npx @vscode/vsce package --no-dependencies
+gh release upload <tag> lkml-lineage-<version>.vsix
+```
+
 ## Checks
 
 CI runs these for every pull request:

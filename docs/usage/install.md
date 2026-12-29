@@ -70,7 +70,7 @@ Run `uv tool update-shell`, then open a new terminal.
 
 ## Update
 
-The install command names a release. To move to a newer one, find it under [releases](https://github.com/Chicong00/lkml-lineage/releases) and run the install command again with its number in place of `v0.2.0`.
+The install command names a release. To move to a newer one, find it under [releases](https://github.com/Chicong00/lkml-lineage/releases) and run the install command again with its number in place of `v0.2.0`. For the VS Code extension, [install the `.vsix` file](vscode.md#install) of the same release.
 
 ## Remove
 
