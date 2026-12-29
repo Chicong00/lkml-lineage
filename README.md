@@ -84,13 +84,13 @@ flowchart LR
 Open your LookML project in Claude Code, Codex or Cursor and paste:
 
 ```text
-Set up lkml-lineage (https://github.com/Chicong00/lkml-lineage) and show me what my LookML changes affect.
+Set up lkml-lineage (https://github.com/Chicong00/lkml-lineage) and give me a first review of my LookML project.
 
 1. Check that `git` and `uv` are installed. If one is missing, tell me how to install it and wait.
 2. Run `uv tool install "git+https://github.com/Chicong00/lkml-lineage@v0.2.0#subdirectory=packages/lkml-lineage"`.
-3. In this project, run `lkml-lineage scan` and summarize the problems that are already there.
-4. Run `lkml-lineage diff --base main` (use my main branch if it has another name) and show me what is changed, broken and affected.
-5. Don't change any LookML.
+3. In this project, run `lkml-lineage scan`.
+4. Tell me how many objects and links it found. List the problems with their file and line, errors first, and don't fix them.
+5. Don't change any file in this project.
 ```
 
 ### Or step by step
