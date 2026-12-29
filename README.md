@@ -11,7 +11,9 @@
   <a href="docs/README.md">Docs</a> · <a href="#quickstart">Quickstart</a> · <a href="#what-it-looks-like">Example</a> · <a href="#what-it-covers">Coverage</a> · <a href="#how-lkml-lineage-works">How it works</a> · <a href="#faq">FAQ</a>
 </p>
 
-<!-- Demo clip goes here -->
+<p align="center">
+  <img src="docs/images/LookML-Lineage-Demo-0.2.1.gif" alt="Demo in VS Code: the lineage of a field, then two fields are changed and saved, the Changes tab shows what is modified, deleted, broken and affected, a click opens the broken join, and the terminal prints the text for a pull request" width="900">
+</p>
 
 The extension on a made-up bakery project. Click a picture to see it full size.
 
