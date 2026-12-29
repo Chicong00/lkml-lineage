@@ -160,14 +160,17 @@ flowchart LR
 
 ## What it covers
 
-- Models, explores, joins, views, fields and sets
-- `extends` and refinements
-- Derived tables and datagroups
-- Liquid
-- LookML dashboards
-- In VS Code: the lineage at your cursor, and what your changes affect
+| For your LookML project | ✅ It does | ❌ It doesn't |
+|---|---|---|
+| **LookML** | Read models, explores, joins, views, fields, sets and datagroups, with `extends`, refinements, derived tables and [imported projects](docs/usage/commands.md#imported-projects) | Read views, explores and models in the old YAML format, or link access grants and the fields named in `test` |
+| **SQL and Liquid** | Follow `${...}` and Liquid references | Read tables and columns named inside SQL, or run any SQL |
+| **Dashboards** | Link LookML dashboards, tile by tile | Include Looks and user-defined dashboards, which are not in the code |
+| **Changes** | List what is changed, broken and affected, with the path between them | Say whether a change is right, or how your numbers change |
+| **Problems** | Report broken links and files it cannot read | Replace Looker's validators |
+| **Your project** | Read the files on your computer and their Git history | Change your files, or need access to Looker or your database |
+| **Where you use it** | Command line, VS Code panel, JSON, and text for a pull request | Run inside Looker |
 
-It does not read tables and columns named inside SQL, or Looks and user-defined dashboards.
+Where Looker's documentation does not say what some code means, lkml-lineage reports it instead of guessing: see the [LookML rules](docs/reference/lookml-rules.md).
 
 ## Status
 
