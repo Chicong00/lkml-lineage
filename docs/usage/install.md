@@ -15,7 +15,7 @@ lkml-lineage has not been tried on Windows yet.
 3. Close PowerShell and open it again, so that it finds them.
 4. Install lkml-lineage:
    ```powershell
-   uv tool install "git+https://github.com/Chicong00/lkml-lineage@v0.2.0#subdirectory=packages/lkml-lineage"
+   uv tool install "git+https://github.com/Chicong00/lkml-lineage@v0.2.1#subdirectory=packages/lkml-lineage"
    ```
 5. Check that it works:
    ```powershell
@@ -32,7 +32,7 @@ lkml-lineage has not been tried on Windows yet.
    ```
 4. Install lkml-lineage:
    ```sh
-   uv tool install "git+https://github.com/Chicong00/lkml-lineage@v0.2.0#subdirectory=packages/lkml-lineage"
+   uv tool install "git+https://github.com/Chicong00/lkml-lineage@v0.2.1#subdirectory=packages/lkml-lineage"
    ```
 5. Check that it works:
    ```sh
@@ -57,7 +57,7 @@ lkml-lineage has not been tried on Windows yet.
 4. Close the terminal and open it again, so that it finds uv.
 5. Install lkml-lineage:
    ```sh
-   uv tool install "git+https://github.com/Chicong00/lkml-lineage@v0.2.0#subdirectory=packages/lkml-lineage"
+   uv tool install "git+https://github.com/Chicong00/lkml-lineage@v0.2.1#subdirectory=packages/lkml-lineage"
    ```
 6. Check that it works:
    ```sh
@@ -70,7 +70,7 @@ Run `uv tool update-shell`, then open a new terminal.
 
 ## Update
 
-The install command names a release. To move to a newer one, find it under [releases](https://github.com/Chicong00/lkml-lineage/releases) and run the install command again with its number in place of `v0.2.0`. For the VS Code extension, [install the `.vsix` file](vscode.md#install) of the same release.
+The install command names a release. To move to a newer one, find it under [releases](https://github.com/Chicong00/lkml-lineage/releases) and run the install command again with its number in place of `v0.2.1`. For the VS Code extension, [install the `.vsix` file](vscode.md#install) of the same release.
 
 ## Remove
 
