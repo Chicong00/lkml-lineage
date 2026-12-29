@@ -20,6 +20,10 @@ function activate(context) {
   const git = vscode.workspace.createFileSystemWatcher('**/.git/{HEAD,logs/HEAD}');
   const changed = () => lineage.filesChanged();
   const moved = () => lineage.gitChanged();
+  // The watchers see only the open folders, and there can be none
+  const saved = vscode.workspace.onDidSaveTextDocument(({ uri }) => {
+    if (uri.scheme === 'file' && /\.(lkml|lookml)$/.test(uri.fsPath)) changed();
+  });
   context.subscriptions.push(
     output,
     lineage,
@@ -27,6 +31,7 @@ function activate(context) {
     watcher.onDidChange(changed),
     watcher.onDidCreate(changed),
     watcher.onDidDelete(changed),
+    saved,
     git,
     git.onDidChange(moved),
     git.onDidCreate(moved),
