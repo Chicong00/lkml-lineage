@@ -56,7 +56,7 @@ The engine is in `packages/lkml-lineage/src/lkml_lineage/`:
 | `report.py`, `markdown.py`, `show.py`, `cli.py` | Output and the command line |
 | `looker_rules.py` | Every fixed list of Looker keywords, with the page that defines it |
 
-The extension in `packages/vscode/` is plain JavaScript without packages or a build step: `extension.js` follows the cursor and opens code, `engine.js` talks to `lkml-lineage serve`, and `media/` places and draws the boxes.
+The extension in `packages/vscode/` is plain JavaScript without packages or a build step: `extension.js` follows the cursor and opens code, `engine.js` talks to `lkml-lineage serve`, and `media/` places and draws the boxes and holds the icons.
 
 ## The editor protocol
 

@@ -1,11 +1,15 @@
 {
   "name": "lkml-lineage",
   "displayName": "LookML Lineage",
-  "description": "Lineage of the LookML model, explore, view, field or dashboard at your cursor.",
+  "description": "See what depends on what in LookML, and what your change breaks or affects.",
   "version": "0.2.0",
   "private": true,
   "publisher": "chicong00",
   "license": "Apache-2.0",
+  "icon": "media/icon.png",
+  "galleryBanner": { "color": "#0d1117", "theme": "dark" },
+  "homepage": "https://github.com/Chicong00/lkml-lineage/blob/main/docs/usage/vscode.md",
+  "bugs": { "url": "https://github.com/Chicong00/lkml-lineage/issues" },
   "repository": {
     "type": "git",
     "url": "https://github.com/Chicong00/lkml-lineage.git",
@@ -13,7 +17,7 @@
   },
   "engines": { "vscode": "^1.90.0" },
   "categories": ["Visualization"],
-  "keywords": ["lookml", "looker", "lineage"],
+  "keywords": ["lookml", "looker", "lineage", "data lineage", "impact analysis", "dependency graph"],
   "main": "./extension.js",
   "files": ["extension.js", "engine.js", "media", "README.md", "LICENSE"],
   "activationEvents": [],
@@ -26,7 +30,7 @@
   },
   "contributes": {
     "viewsContainers": {
-      "panel": [{ "id": "lkmlLineage", "title": "LookML Lineage", "icon": "$(type-hierarchy)" }]
+      "panel": [{ "id": "lkmlLineage", "title": "LookML Lineage", "icon": "media/icon.svg" }]
     },
     "views": {
       "lkmlLineage": [
