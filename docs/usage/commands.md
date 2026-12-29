@@ -5,7 +5,7 @@ Run them in the folder of your LookML project, or add `--project FOLDER`.
 ## Check a project
 
 ```sh
-lkml-graph scan
+lkml-lineage scan
 ```
 
 It lists the problems, then counts the objects and links:
@@ -25,14 +25,14 @@ Problems: 1 (1 warning)
 
 All codes are in the [LookML rules](../reference/lookml-rules.md#problem-codes).
 
-`lkml-graph scan --out graph.json` also writes the whole [graph](../reference/graph.md) as JSON, for scripts and AI agents. `--out -` writes only the JSON, to standard output. `--strict` makes `scan` fail when there is an error.
+`lkml-lineage scan --out graph.json` also writes the whole [graph](../reference/graph.md) as JSON, for scripts and AI agents. `--out -` writes only the JSON, to standard output. `--strict` makes `scan` fail when there is an error.
 
 ## See what your change affects
 
 While you work, run:
 
 ```sh
-lkml-graph diff --base main
+lkml-lineage diff --base main
 ```
 
 It compares the files on your disk with the commit where your branch left `main`. Saved changes count, also when they aren't committed yet.
@@ -91,7 +91,7 @@ To add the result to a pull request, see [pull requests](pull-requests.md).
 Without a change, ask for one object. This is the [lineage in VS Code](vscode.md) as text:
 
 ```sh
-lkml-graph show orders.total_revenue
+lkml-lineage show orders.total_revenue
 ```
 
 ```
@@ -114,8 +114,8 @@ An object below another one is found through it. Use the names that `diff` print
 **AI agents:** to let Copilot, Claude Code or Cursor use it, add this to the instructions of your LookML project, such as `AGENTS.md`:
 
 ```text
-Before you change or review LookML, run `lkml-graph show <view>.<field>` to see what uses it.
-After a change, run `lkml-graph diff --base main` to see what it breaks and affects.
+Before you change or review LookML, run `lkml-lineage show <view>.<field>` to see what uses it.
+After a change, run `lkml-lineage diff --base main` to see what it breaks and affects.
 ```
 
 ## Imported projects
@@ -123,7 +123,7 @@ After a change, run `lkml-graph diff --base main` to see what it breaks and affe
 If your `manifest.lkml` imports other projects, download them once, and again when their version changes:
 
 ```sh
-lkml-graph deps
+lkml-lineage deps
 ```
 
 Run it only for a project that you trust: `manifest.lkml` says which servers are contacted with your Git access.
@@ -131,7 +131,7 @@ Run it only for a project that you trust: `manifest.lkml` says which servers are
 It uses your own Git access and the versions in `manifest_lock.lkml`. A `local_dependency` has no address in the manifest, so give its folder:
 
 ```sh
-lkml-graph deps --local shared_project=../shared_project
+lkml-lineage deps --local shared_project=../shared_project
 ```
 
 ## Exit codes
@@ -148,7 +148,7 @@ lkml-graph deps --local shared_project=../shared_project
 
 ## LookML you did not write
 
-Names and paths come from the project, so lkml-graph treats them as untrusted:
+Names and paths come from the project, so lkml-lineage treats them as untrusted:
 
 - Control characters, including marks that change the direction of text, are shown as escapes such as `\x1b` in text and Markdown. JSON has them as they are.
 - A file that is a link to somewhere outside its project is not read, and gets `LKML-E001`.
@@ -157,15 +157,15 @@ Names and paths come from the project, so lkml-graph treats them as untrusted:
 
 ## Your data
 
-- Nothing is sent anywhere. Only `lkml-graph deps` uses the network, to download the projects you import.
+- Nothing is sent anywhere. Only `lkml-lineage deps` uses the network, to download the projects you import.
 - The cache makes the next run faster. **It contains your LookML, including SQL**, and downloaded projects:
 
   | System | Folder |
   |---|---|
-  | Windows | `%LOCALAPPDATA%\lkml-graph\cache` |
-  | Mac, Linux | `~/.cache/lkml-graph` |
+  | Windows | `%LOCALAPPDATA%\lkml-lineage\cache` |
+  | Mac, Linux | `~/.cache/lkml-lineage` |
 
-- `LKML_GRAPH_CACHE_DIR` moves the cache to another folder.
+- `LKML_LINEAGE_CACHE_DIR` moves the cache to another folder.
 - You can delete the folder at any time. Afterwards, run `deps` again if you import projects.
 - `--no-cache` runs `scan`, `diff` or `show` without reading or writing it.
 - `lineage.md` contains names, files and lines, but no SQL.

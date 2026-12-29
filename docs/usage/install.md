@@ -1,10 +1,10 @@
 # Install
 
-lkml-graph needs [Git](https://git-scm.com/downloads) and [uv](https://docs.astral.sh/uv/getting-started/installation/), which installs Python tools. Follow the steps for your system.
+lkml-lineage needs [Git](https://git-scm.com/downloads) and [uv](https://docs.astral.sh/uv/getting-started/installation/), which installs Python tools. Follow the steps for your system.
 
 ## Windows
 
-lkml-graph has not been tried on Windows yet.
+lkml-lineage has not been tried on Windows yet.
 
 1. Open **PowerShell**.
 2. Install Git and uv:
@@ -13,13 +13,13 @@ lkml-graph has not been tried on Windows yet.
    winget install --id=astral-sh.uv -e
    ```
 3. Close PowerShell and open it again, so that it finds them.
-4. Install lkml-graph:
+4. Install lkml-lineage:
    ```powershell
-   uv tool install "git+https://github.com/Chicong00/LookML-Lineage-CLI@v0.1.0#subdirectory=packages/lkml-graph"
+   uv tool install "git+https://github.com/Chicong00/lkml-lineage@v0.2.0#subdirectory=packages/lkml-lineage"
    ```
 5. Check that it works:
    ```powershell
-   lkml-graph --version
+   lkml-lineage --version
    ```
 
 ## macOS
@@ -30,13 +30,13 @@ lkml-graph has not been tried on Windows yet.
    ```sh
    brew install git uv
    ```
-4. Install lkml-graph:
+4. Install lkml-lineage:
    ```sh
-   uv tool install "git+https://github.com/Chicong00/LookML-Lineage-CLI@v0.1.0#subdirectory=packages/lkml-graph"
+   uv tool install "git+https://github.com/Chicong00/lkml-lineage@v0.2.0#subdirectory=packages/lkml-lineage"
    ```
 5. Check that it works:
    ```sh
-   lkml-graph --version
+   lkml-lineage --version
    ```
 
 ## Linux
@@ -55,13 +55,13 @@ lkml-graph has not been tried on Windows yet.
    curl -LsSf https://astral.sh/uv/install.sh | sh
    ```
 4. Close the terminal and open it again, so that it finds uv.
-5. Install lkml-graph:
+5. Install lkml-lineage:
    ```sh
-   uv tool install "git+https://github.com/Chicong00/LookML-Lineage-CLI@v0.1.0#subdirectory=packages/lkml-graph"
+   uv tool install "git+https://github.com/Chicong00/lkml-lineage@v0.2.0#subdirectory=packages/lkml-lineage"
    ```
 6. Check that it works:
    ```sh
-   lkml-graph --version
+   lkml-lineage --version
    ```
 
 ## If the command isn't found
@@ -70,12 +70,12 @@ Run `uv tool update-shell`, then open a new terminal.
 
 ## Update
 
-The install command names a release. To move to a newer one, find it under [releases](https://github.com/Chicong00/LookML-Lineage-CLI/releases) and run the install command again with its number in place of `v0.1.0`.
+The install command names a release. To move to a newer one, find it under [releases](https://github.com/Chicong00/lkml-lineage/releases) and run the install command again with its number in place of `v0.2.0`.
 
 ## Remove
 
 ```sh
-uv tool uninstall lkml-graph
+uv tool uninstall lkml-lineage
 ```
 
 Removing it leaves the cache: see [Your data](commands.md#your-data).

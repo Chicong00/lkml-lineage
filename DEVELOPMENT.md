@@ -1,4 +1,4 @@
-# Developing lkml-graph
+# Developing lkml-lineage
 
 ## Set up
 
@@ -8,16 +8,16 @@ You need Git and [uv](https://docs.astral.sh/uv/getting-started/installation/), 
 uv sync --all-packages
 ```
 
-On macOS, `No module named 'lkml_graph'` can mean that the files in `.venv` are marked as hidden, which happens in some folders, such as `Documents`. Set `UV_PROJECT_ENVIRONMENT` to another folder, for example `~/.venvs/lkml-graph`, and run `uv sync --all-packages` again.
+On macOS, `No module named 'lkml_lineage'` can mean that the files in `.venv` are marked as hidden, which happens in some folders, such as `Documents`. Set `UV_PROJECT_ENVIRONMENT` to another folder, for example `~/.venvs/lkml-lineage`, and run `uv sync --all-packages` again.
 
 ## Run
 
 ```sh
-uv run lkml-graph scan --project <folder of a LookML project>
+uv run lkml-lineage scan --project <folder of a LookML project>
 code --extensionDevelopmentPath="$PWD/packages/vscode" <folder of a LookML project>
 ```
 
-The extension uses the installed `lkml-graph`. To use your own version, put the path that `uv run which lkml-graph` prints (Windows: `uv run where lkml-graph`) in the setting `lkmlGraph.enginePath`. After a change, run **Developer: Reload Window**.
+The extension uses the installed `lkml-lineage`. To use your own version, put the path that `uv run which lkml-lineage` prints (Windows: `uv run where lkml-lineage`) in the setting `lkmlLineage.enginePath`. After a change, run **Developer: Reload Window**.
 
 ## Checks
 
@@ -33,7 +33,7 @@ node --test packages/vscode/tests/*.test.js
 
 ## Where things are
 
-The engine is in `packages/lkml-graph/src/lkml_graph/`:
+The engine is in `packages/lkml-lineage/src/lkml_lineage/`:
 
 | Module | Does |
 |---|---|
@@ -47,11 +47,11 @@ The engine is in `packages/lkml-graph/src/lkml_graph/`:
 | `report.py`, `markdown.py`, `show.py`, `cli.py` | Output and the command line |
 | `looker_rules.py` | Every fixed list of Looker keywords, with the page that defines it |
 
-The extension in `packages/vscode/` is plain JavaScript without packages or a build step: `extension.js` follows the cursor and opens code, `engine.js` talks to `lkml-graph serve`, and `media/` places and draws the boxes.
+The extension in `packages/vscode/` is plain JavaScript without packages or a build step: `extension.js` follows the cursor and opens code, `engine.js` talks to `lkml-lineage serve`, and `media/` places and draws the boxes.
 
 ## The editor protocol
 
-The extension starts `lkml-graph serve --stdio` once for each window. They exchange JSON-RPC 2.0 messages with the `Content-Length` headers of the [Language Server Protocol](https://microsoft.github.io/language-server-protocol/). Messages for people go to stderr.
+The extension starts `lkml-lineage serve --stdio` once for each window. They exchange JSON-RPC 2.0 messages with the `Content-Length` headers of the [Language Server Protocol](https://microsoft.github.io/language-server-protocol/). Messages for people go to stderr.
 
 | Method | Parameters | Result |
 |---|---|---|

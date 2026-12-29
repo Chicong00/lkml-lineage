@@ -2,9 +2,9 @@
 
 Schema version `1`. It can still change in early versions.
 
-What a node and a link are, how ids are made, and the JSON that `lkml-graph scan --out` writes.
+What a node and a link are, how ids are made, and the JSON that `lkml-lineage scan --out` writes.
 
-The same format as a [JSON Schema](../../packages/lkml-graph/src/lkml_graph/graph.schema.json) (draft 2020-12), for programs and AI agents that read the graph. It is part of the installed package. It describes every property, kind and attribute that the tool writes today, and accepts unknown ones (principle 4).
+The same format as a [JSON Schema](../../packages/lkml-lineage/src/lkml_lineage/graph.schema.json) (draft 2020-12), for programs and AI agents that read the graph. It is part of the installed package. It describes every property, kind and attribute that the tool writes today, and accepts unknown ones (principle 4).
 
 ## 1. Principles
 1. **Deterministic**: same input files -> byte-identical JSON (sorted keys, sorted arrays, `\n` line endings, no timestamps, no absolute paths, no coordinates).
@@ -16,7 +16,7 @@ The same format as a [JSON Schema](../../packages/lkml-graph/src/lkml_graph/grap
 ```json
 {
   "schema_version": 1,
-  "tool_version": "0.1.0",
+  "tool_version": "0.2.0",
   "project": { "root": ".", "manifest": "manifest.lkml|null" },
   "nodes": [ /* sorted by id */ ],
   "edges": [ /* sorted by (source, kind, target, ordinal) */ ],

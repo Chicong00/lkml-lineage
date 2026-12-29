@@ -1,14 +1,14 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-wordmark-dark.svg">
-    <img src="docs/images/logo-wordmark-light.svg" alt="lkml-graph" width="280">
+    <img src="docs/images/logo-wordmark-light.svg" alt="lkml-lineage" width="317">
   </picture>
 </p>
 
 <p align="center"><b>Open-source lineage for LookML: see what depends on what, and what a change affects</b></p>
 
 <p align="center">
-  <a href="docs/usage/README.md">Docs</a> · <a href="#quickstart">Quickstart</a> · <a href="#what-it-looks-like">Example</a> · <a href="#how-lkml-graph-works">How it works</a> · <a href="#faq">FAQ</a>
+  <a href="docs/usage/README.md">Docs</a> · <a href="#quickstart">Quickstart</a> · <a href="#what-it-looks-like">Example</a> · <a href="#how-lkml-lineage-works">How it works</a> · <a href="#faq">FAQ</a>
 </p>
 
 <p align="center">
@@ -17,16 +17,16 @@
 
 <p align="center"><i>The lineage panel of the VS Code extension, on a made-up bakery project.</i></p>
 
-## What is lkml-graph?
+## What is lkml-lineage?
 
-lkml-graph is an **open-source command line tool and VS Code extension that reads a LookML project and builds its lineage graph**.
+lkml-lineage is an **open-source command line tool and VS Code extension that reads a LookML project and builds its lineage graph**.
 
 - Git shows which lines changed, but not what depends on them.
 - In LookML, one field can be used by other fields, joins, derived tables and every view that extends its own, often in files that the pull request doesn't show.
 
-lkml-graph follows those links. It lists what your change affects or breaks, and writes a graph that you can paste into a GitHub pull request.
+lkml-lineage follows those links. It lists what your change affects or breaks, and writes a graph that you can paste into a GitHub pull request.
 
-You get **the text changes from Git** and **the dependencies from lkml-graph**.
+You get **the text changes from Git** and **the dependencies from lkml-lineage**.
 
 ## What it looks like
 
@@ -52,7 +52,7 @@ view: orders {
 +  dimension: amount { type: number sql: ${TABLE}.net_amount ;; }
 ```
 
-**3. lkml-graph shows what depends on it**, including a field in a file that the branch didn't touch:
+**3. lkml-lineage shows what depends on it**, including a field in a file that the branch didn't touch:
 
 ```mermaid
 flowchart LR
@@ -84,23 +84,23 @@ flowchart LR
 Open your LookML project in Claude Code, Codex or Cursor and paste:
 
 ```text
-Set up lkml-graph (https://github.com/Chicong00/LookML-Lineage-CLI) and show me what my LookML changes affect.
+Set up lkml-lineage (https://github.com/Chicong00/lkml-lineage) and show me what my LookML changes affect.
 
 1. Check that `git` and `uv` are installed. If one is missing, tell me how to install it and wait.
-2. Run `uv tool install "git+https://github.com/Chicong00/LookML-Lineage-CLI@v0.1.0#subdirectory=packages/lkml-graph"`.
-3. In this project, run `lkml-graph scan` and summarize the problems that are already there.
-4. Run `lkml-graph diff --base main` (use my main branch if it has another name) and show me what is changed, broken and affected.
+2. Run `uv tool install "git+https://github.com/Chicong00/lkml-lineage@v0.2.0#subdirectory=packages/lkml-lineage"`.
+3. In this project, run `lkml-lineage scan` and summarize the problems that are already there.
+4. Run `lkml-lineage diff --base main` (use my main branch if it has another name) and show me what is changed, broken and affected.
 5. Don't change any LookML.
 ```
 
 ### Or step by step
 
-#### 1. Install lkml-graph
+#### 1. Install lkml-lineage
 
 You need [Git](https://git-scm.com/downloads) and [uv](https://docs.astral.sh/uv/getting-started/installation/). Then run:
 
 ```sh
-uv tool install "git+https://github.com/Chicong00/LookML-Lineage-CLI@v0.1.0#subdirectory=packages/lkml-graph"
+uv tool install "git+https://github.com/Chicong00/lkml-lineage@v0.2.0#subdirectory=packages/lkml-lineage"
 ```
 
 For step-by-step instructions on Windows, macOS and Linux, and for updating and removing, see [Install](docs/usage/install.md).
@@ -110,7 +110,7 @@ For step-by-step instructions on Windows, macOS and Linux, and for updating and 
 In the folder of your LookML project:
 
 ```sh
-lkml-graph scan
+lkml-lineage scan
 ```
 
 It lists problems that are already in the project, such as links to fields that don't exist. This step is optional: `diff` reads the project itself.
@@ -118,7 +118,7 @@ It lists problems that are already in the project, such as links to fields that 
 #### 3. See what your change affects
 
 ```sh
-lkml-graph diff --base main
+lkml-lineage diff --base main
 ```
 
 Run it again whenever you want, after saving your files. Install once, and nothing else has to be repeated.
@@ -128,7 +128,7 @@ Run it again whenever you want, after saving your files. Install once, and nothi
 Commit your changes, then run:
 
 ```sh
-lkml-graph diff --base main --format markdown --out lineage.md
+lkml-lineage diff --base main --format markdown --out lineage.md
 ```
 
 Paste the content of `lineage.md` into the description of the pull request. See [Pull requests](docs/usage/pull-requests.md).
@@ -136,14 +136,14 @@ Paste the content of `lineage.md` into the description of the pull request. See 
 ## Key features
 
 - **Impact of a change**: compare your work with `main` and see every changed, broken and affected object, with the path between them. Saving your files is enough: you don't need to commit or push.
-- **Lineage at your cursor**: in [VS Code](docs/usage/vscode.md), see what a model, explore, view, field or dashboard uses and what uses it, also when nothing changed. Without VS Code, `lkml-graph show orders.amount` lists it.
+- **Lineage at your cursor**: in [VS Code](docs/usage/vscode.md), see what a model, explore, view, field or dashboard uses and what uses it, also when nothing changed. Without VS Code, `lkml-lineage show orders.amount` lists it.
 - **Ready for pull requests**: one command writes a graph and tables as text. Paste it into a pull request, and GitHub shows the graph as a picture.
 - **Readable by AI reviewers**: the same text contains every name, file and line, so Copilot and other agents can use it.
 - **Lineage as code**: the whole graph is one JSON file with a documented [format](docs/reference/graph.md).
 - **No guessing**: the rules come from Looker's documentation. Where it doesn't say what some code means, the tool reports that.
 - **Local**: it reads files on your computer. No Looker access, no API key.
 
-## How lkml-graph works
+## How lkml-lineage works
 
 ```mermaid
 flowchart LR
@@ -181,13 +181,13 @@ This is an early version:
 <details>
 <summary><b>How is this different from the diff in GitHub?</b></summary>
 
-GitHub shows the lines that changed. lkml-graph shows the objects that use them, also when they are in files the pull request doesn't contain. Use both.
+GitHub shows the lines that changed. lkml-lineage shows the objects that use them, also when they are in files the pull request doesn't contain. Use both.
 </details>
 
 <details>
 <summary><b>How is this different from Looker's own validators?</b></summary>
 
-Looker's validators find errors. lkml-graph also shows what a working change reaches, and it runs on your computer before you push. It doesn't replace them: it never runs SQL and doesn't know your database.
+Looker's validators find errors. lkml-lineage also shows what a working change reaches, and it runs on your computer before you push. It doesn't replace them: it never runs SQL and doesn't know your database.
 </details>
 
 <details>
@@ -199,7 +199,7 @@ No. It reads the LookML files in your folder and the history in Git. That is als
 <details>
 <summary><b>Does my code leave my computer?</b></summary>
 
-No. Only `lkml-graph deps` uses the network, to download projects that yours imports. A cache on your computer contains your LookML, including SQL: see [Your data](docs/usage/commands.md#your-data).
+No. Only `lkml-lineage deps` uses the network, to download projects that yours imports. A cache on your computer contains your LookML, including SQL: see [Your data](docs/usage/commands.md#your-data).
 </details>
 
 <details>
@@ -224,10 +224,10 @@ No. It never writes to your LookML files, branches or commits. It only writes th
 
 - [Usage](docs/usage/README.md): install, commands, pull requests, problems
 - [Reference](docs/README.md#reference): the LookML rules and the graph format
-- [DEVELOPMENT.md](DEVELOPMENT.md): work on lkml-graph itself
+- [DEVELOPMENT.md](DEVELOPMENT.md): work on lkml-lineage itself
 - [SECURITY.md](SECURITY.md): report a security problem
-- [Issues](https://github.com/Chicong00/LookML-Lineage-CLI/issues): questions and problems. They are public, so don't include LookML or names from your company
+- [Issues](https://github.com/Chicong00/lkml-lineage/issues): questions and problems. They are public, so don't include LookML or names from your company
 
 ## License
 
-lkml-graph is licensed under the [Apache License 2.0](LICENSE). It is an independent project, not affiliated with or endorsed by Google or Looker.
+lkml-lineage is licensed under the [Apache License 2.0](LICENSE). It is an independent project, not affiliated with or endorsed by Google or Looker.

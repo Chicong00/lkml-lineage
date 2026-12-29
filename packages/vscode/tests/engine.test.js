@@ -5,11 +5,11 @@ const os = require('node:os');
 const path = require('node:path');
 const { Engine } = require('../engine');
 
-// The lkml-graph that `uv sync` installed for this checkout
+// The lkml-lineage that `uv sync` installed for this checkout
 const ENVIRONMENT = process.env.UV_PROJECT_ENVIRONMENT || path.join(__dirname, '../../../.venv');
-const REAL = path.join(ENVIRONMENT, 'bin/lkml-graph');
+const REAL = path.join(ENVIRONMENT, 'bin/lkml-lineage');
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'lkml-é-'));
-process.env.LKML_GRAPH_CACHE_DIR = path.join(folder, 'cache');
+process.env.LKML_LINEAGE_CACHE_DIR = path.join(folder, 'cache');
 fs.writeFileSync(path.join(folder, 'manifest.lkml'), '');
 fs.writeFileSync(path.join(folder, 'm.model.lkml'), 'view: ünï { dimension: a {}\n dimension: b { sql: ${a} ;; } }\n');
 const script = (name, text) => {
@@ -27,10 +27,10 @@ test('answers, also to questions asked together', async () => {
   engine.stop();
 });
 test('not installed', async () => {
-  await assert.rejects(new Engine('/nope/lkml-graph', () => {}).ask('x', {}), { action: 'install' });
+  await assert.rejects(new Engine('/nope/lkml-lineage', () => {}).ask('x', {}), { action: 'install' });
 });
 test('too old', async () => {
-  const old = script('old', 'echo "usage: lkml-graph" >&2; exit 2');
+  const old = script('old', 'echo "usage: lkml-lineage" >&2; exit 2');
   await assert.rejects(new Engine(old, () => {}).ask('x', {}), { action: 'update' });
 });
 test('stops: every question gets an answer, and it does not start again by itself', async () => {
