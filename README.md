@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/LookML-Lineage-Demo-0.2.1.gif" alt="Demo in VS Code: the lineage of a field, then two fields are changed and saved, the Changes tab shows what is modified, deleted, broken and affected, a click opens the broken join, and the terminal prints the text for a pull request" width="900">
+  <img src="docs/images/LookML-Lineage-Demo-0.2.1-v3.gif" alt="Captioned demo in VS Code: the lineage of a field followed through extends, two edits saved without a commit, what is changed, broken and affected, the choice of branch to compare with, a click from a broken join to its code, and lkml-lineage show in the terminal" width="900">
 </p>
 
 The extension on a made-up bakery project. Click a picture to see it full size.
