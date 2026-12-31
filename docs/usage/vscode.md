@@ -45,7 +45,7 @@ If you installed the extension when it was called `lkml-graph`, uninstall that o
 | Move and zoom | Drag the background, scroll, or click **Fit** |
 | Move a box | Drag it. **Reset layout** puts all boxes back |
 
-The lineage is updated when you save. It follows two links in each direction, one for a model, and shows at most 200 objects, the nearest first. The extension makes no network requests, and does nothing in a folder that you have not [trusted](https://code.visualstudio.com/docs/editor/workspace-trust).
+The lineage is updated when you save. With a folder open, it is also updated when another program changes a file in it, such as `git switch`. For a file outside the open folders, or with no folder open, only saving in VS Code updates it: after other changes, run **LookML Lineage: Restart**. It follows two links in each direction, one for a model, and shows at most 200 objects, the nearest first. The extension makes no network requests, and does nothing in a folder that you have not [trusted](https://code.visualstudio.com/docs/editor/workspace-trust).
 
 ## See what your changes affect
 
