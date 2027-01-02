@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from lkml_lineage.graph import Graph, build_graph
 from lkml_lineage.lineage import Lineage, lineage, nodes_at
 from lkml_lineage.project import load_project
@@ -235,3 +237,40 @@ def test_a_view_that_is_not_shown_is_not_opened(tmp_path: Path) -> None:
     amount = "model:shop.view:orders.dimension:amount"
     other = {"model:shop.view:vip"}
     assert lineage(graph, amount, 1, 1, opened=other) == lineage(graph, amount, 1, 1)
+
+
+LISTS = """view: v {
+  dimension: a {}
+  dimension: b {}
+  dimension_group: at { type: time timeframes: [date] }
+  set: s { fields: [a] }
+}
+"""
+
+
+@pytest.mark.parametrize(
+    ("explores", "offering"),
+    [
+        ("explore: v { fields: [ALL_FIELDS*, -v.b] }", []),
+        ("explore: v { fields: [v.a] }", []),
+        ("explore: v { fields: [v.s*] }", []),
+        ("explore: v {} explore: w { from: v fields: [w.a] }", ["v"]),
+        ("explore: v { fields: [ALL_FIELDS*, -v.b] join: w { from: v sql_on: 1=1 ;; } }", ["v"]),
+    ],
+)
+def test_an_explore_that_leaves_a_field_out_does_not_use_it(
+    tmp_path: Path, explores: str, offering: list[str]
+) -> None:
+    model = f'include: "*.view"\n{explores}\n'
+    graph = project(tmp_path, **{"shop.model": model, "v.view": LISTS})
+    found = lineage(graph, "model:shop.view:v.dimension:b", None, None)
+    assert found.explores == tuple(f"model:shop.explore:{name}" for name in offering)
+    assert used_by(found) == set()
+
+
+def test_a_dimension_group_is_offered_through_its_timeframes(tmp_path: Path) -> None:
+    model = 'include: "*.view"\nexplore: v { fields: [v.at_date] }\n'
+    graph = project(tmp_path, **{"shop.model": model, "v.view": LISTS})
+    for field in ("dimension_group:at", "dimension:at_date"):
+        found = lineage(graph, f"model:shop.view:v.{field}", None, None)
+        assert found.explores == ("model:shop.explore:v",)

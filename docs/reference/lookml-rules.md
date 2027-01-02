@@ -183,6 +183,7 @@ Rule of thumb: **hard `references`** = always part of the compiled SQL; **`condi
 Based on Looker's pages on [set](https://docs.cloud.google.com/looker/docs/reference/param-view-set), `drill_fields` for [fields](https://docs.cloud.google.com/looker/docs/reference/param-field-drill-fields) and [views](https://docs.cloud.google.com/looker/docs/reference/param-view-drill-fields), `fields` for [explores](https://docs.cloud.google.com/looker/docs/reference/param-explore-fields) and [joins](https://docs.cloud.google.com/looker/docs/reference/param-explore-join-fields), and [datagroup](https://docs.cloud.google.com/looker/docs/reference/param-model-datagroup).
 
 - A `set` is a node. Its fields and sets, and everything named in `drill_fields` and `fields`, are `references` edges. `-name` is an edge with `attrs.excluded`.
+- A field that an explore leaves out with `fields:`, by `-name` or by not listing it, is not used by that explore: the explore is not listed for the field, and a change of the field does not reach it. Deleting a field that is named with `-` is still a broken link.
 - `name*` is a set of the same view, `view.name*` a set of another one. A missing field or set is `W001`.
 - `drill_fields` of a view applies to all its measures without their own. The edge starts at the view.
 - A set may name fields of a view that is not joined in every explore: Looker only needs the join where the set is used. So it is `W001` only when the name works in no explore. Whether each use of the set has the join is not checked.

@@ -46,9 +46,10 @@ class Arrow:
 
 @dataclass(frozen=True)
 class Lineage:
-    """``explores`` are those that use the view of a field. ``total`` counts what was found, which
-    is more than what is shown when the limit was reached. ``uses`` and ``used_by`` have, for each
-    object that was found, the one before it on the shortest way from the focus."""
+    """``explores`` are those that use the view of a field and do not leave the field out.
+    ``total`` counts what was found, which is more than what is shown when the limit was reached.
+    ``uses`` and ``used_by`` have, for each object that was found, the one before it on the
+    shortest way from the focus."""
 
     focus: Node
     level: str  # "fields", or "objects": links of fields are joined into their views
@@ -141,7 +142,7 @@ def lineage(  # noqa: PLR0913
     if fields:
         box = _box(nodes, node_id)
         users = [e.source for e in graph.edges if e.kind == "joins" and e.target == box]
-        explores = {_box(nodes, user) for user in users}
+        explores = {_box(nodes, user) for user in users} - graph.left_out.get(node_id, set())
     return Lineage(
         focus,
         "fields" if fields else "objects",
@@ -160,8 +161,10 @@ def lineage(  # noqa: PLR0913
 def _links(graph: Graph, nodes: dict[str, Node], focus: Node) -> Iterator[tuple[Edge, str]]:
     """The links to follow, with the name of their kind."""
     for edge in graph.edges:
-        # Every view is included by its model, and a comment does not need anything
-        if edge.kind != "includes" and not edge.attrs.get("in_sql_comment"):
+        # Every view is included by its model, and a comment does not need anything. A name that
+        # only leaves something out is not a use, but a broken link if it names nothing
+        left_out = edge.attrs.get("excluded") and edge.resolved
+        if edge.kind != "includes" and not edge.attrs.get("in_sql_comment") and not left_out:
             yield edge, edge.kind
     if focus.kind == "model":
         for node in graph.nodes:

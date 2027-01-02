@@ -170,6 +170,30 @@ def test_join(diff: Run) -> None:
     assert impacts(found) == {"explore:o": "conditional"}
 
 
+@pytest.mark.parametrize(
+    ("fields", "listed"),
+    [("[ALL_FIELDS*, -v.secret]", False), ("[v.a]", False), ("[v.a, v.secret]", True)],
+)
+def test_a_change_does_not_reach_an_explore_that_leaves_the_field_out(
+    diff: Run, fields: str, listed: bool
+) -> None:
+    base = f"""
+view: v {{ dimension: a {{}} dimension: secret {{ sql: 1 ;; }} }}
+explore: e {{ from: v view_name: v fields: {fields} }}
+"""
+    found = diff(base, base.replace("sql: 1", "sql: 2"))
+    assert ("explore:e" in impacts(found, exposure=True)) is listed
+
+
+def test_deleting_a_field_that_an_explore_leaves_out(diff: Run) -> None:
+    base = """
+view: v { dimension: a {} dimension: secret {} }
+explore: v { fields: [ALL_FIELDS*, -v.secret] }
+"""
+    found = diff(base, base.replace("dimension: secret {}", ""))
+    assert [(short(b.source.id), b.target) for b in found.broken] == [("explore:v", "v.secret")]
+
+
 def test_deleted_view(diff: Run) -> None:
     head = BASE.replace("view: c { dimension: id { primary_key: yes } }\n", "")
     found = diff(BASE, head)

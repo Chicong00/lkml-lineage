@@ -9,7 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -89,12 +89,15 @@ class Graph:
     edges: tuple[Edge, ...]
     diagnostics: tuple[Diagnostic, ...]
     has_manifest: bool = False
+    # field -> the explores that join its view and leave it out with "fields". Not in the JSON
+    left_out: Mapping[str, frozenset[str]] = field(default_factory=dict)
 
 
 def build_graph(project: Project) -> Graph:
     nodes: dict[str, Node] = {}
     edges: list[Edge] = []
     diagnostics = set(project.diagnostics)
+    left_out: dict[str, frozenset[str]] = {}
     builders = [_ModelGraph(project, model) for model in project.models]
     for builder in builders:
         builder.build()
@@ -106,11 +109,13 @@ def build_graph(project: Project) -> Graph:
         nodes.update(builder.nodes)
         edges += builder.edges()
         diagnostics |= builder.diagnostics
+        left_out.update(builder.left_out())
     return Graph(
         tuple(nodes[key] for key in sorted(nodes)),
         tuple(sorted(edges, key=lambda e: (e.source, e.kind, e.target, e.ordinal))),
         tuple(sorted(diagnostics, key=lambda d: (d.file, d.line, d.code, d.message))),
         project.has_manifest,
+        left_out,
     )
 
 
@@ -269,6 +274,29 @@ class _ModelGraph:
                 Edge(source, target, kind, link.ordinal, link.resolved, tuple(locations), attrs)
             )
         return result
+
+    def left_out(self) -> dict[str, frozenset[str]]:
+        """The fields that an explore does not offer, although it joins their view."""
+        found: dict[str, set[str]] = defaultdict(set)
+        for names in self.explores.values():
+            offered: set[str] = set()
+            missing: set[str] = set()
+            for alias, view in names.view_of.items():
+                fields = self.views.get(view)
+                if fields is None:
+                    continue
+                members = [
+                    (block.key, name, fields.names_from(block))
+                    for name, block in (*fields.written.items(), *fields.groups.items())
+                ]
+                members += [("dimension", name, {name}) for name in fields.generated]
+                for key, name, used_as in members:
+                    field_id = self._id("view", view, key, name)
+                    # One join of the view that offers the field is enough
+                    (offered if names.includes(alias, used_as) else missing).add(field_id)
+            for field_id in missing - offered:
+                found[field_id].add(self._id("explore", names.explore.name))
+        return {key: frozenset(explores) for key, explores in found.items()}
 
     # --- views and fields ---
 
