@@ -9,7 +9,7 @@ from __future__ import annotations
 import heapq
 import json
 from collections import Counter, defaultdict
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -115,6 +115,7 @@ class _Side:
     links: dict[Key, Edge]
     needs: dict[str, list[Edge]]
     used_by: dict[str, list[Edge]]
+    left_out: Mapping[str, frozenset[str]]
 
     @classmethod
     def of(cls, graph: Graph) -> _Side:
@@ -124,7 +125,8 @@ class _Side:
             needs[edge.source].append(edge)
             used_by[edge.target].append(edge)
         links = {(e.source, e.kind, e.target): e for e in graph.edges}
-        return cls({n.id: n for n in graph.nodes}, links, needs, used_by)
+        nodes = {n.id: n for n in graph.nodes}
+        return cls(nodes, links, needs, used_by, graph.left_out)
 
 
 class _Comparison:
@@ -382,7 +384,10 @@ class _Comparison:
     def _cap(self, edge: Edge, level: str) -> str | None:
         """How strongly a change of ``level`` travels from the target of a link to its source."""
         source, target = self.head.nodes.get(edge.source), self.head.nodes.get(edge.target)
-        if edge.kind == "includes" or edge.attrs.get("in_sql_comment") or source is None:
+        # A name that only leaves the target out does not carry a change of it
+        left_out = edge.attrs.get("excluded") and edge.resolved and level != BROKEN
+        ignored = edge.kind == "includes" or edge.attrs.get("in_sql_comment") or left_out
+        if ignored or source is None:
             return None
         if edge.kind in ("extends", "joins"):
             if not edge.resolved:
@@ -439,9 +444,26 @@ class _Comparison:
                         found = self.head.nodes.get(found.parent or "")
                     if found is None or found.kind not in kinds or found.id in self.severity:
                         continue
+                    if node.kind in _VIEWS and self._offers_none(found.id, node_id):
+                        continue
                     if found.id not in self.changes:
                         self.severity[found.id] = RELATED
                         self.why[found.id] = (node_id, "contains")
+
+    def _offers_none(self, explore_id: str, view_id: str) -> bool:
+        """Whether an explore leaves out every field that is the reason to list it for a view."""
+        if view_id in self.changes:
+            return False
+        found = [
+            key
+            for key in self.changes.keys() | self.severity.keys()
+            if (node := self.head.nodes.get(key) or self.base.nodes[key]).parent == view_id
+            and node.kind in rules.FIELD_KINDS
+        ]
+        return bool(found) and all(
+            explore_id in (self.head if key in self.head.nodes else self.base).left_out.get(key, ())
+            for key in found
+        )
 
     def _path(self, node_id: str) -> tuple[Hop, ...]:
         hops: list[Hop] = []
